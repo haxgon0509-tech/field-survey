@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현장조사 클라이언트</title>
+<style>
+  :root{
+    --bg:#f4f5f2; --card:#ffffff; --ink:#1d2321; --muted:#68716d; --line:#dfe3df;
+    --accent:#1f6f54; --accent-ink:#ffffff; --warn:#b4541a; --danger:#b42318; --chip:#e8efe9;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#141816; --card:#1d2321; --ink:#eef1ee; --muted:#9aa49f; --line:#2f3733;
+      --accent:#4fb08a; --accent-ink:#0d1411; --warn:#e39a62; --danger:#f0796e; --chip:#26302b; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;font-size:15px;line-height:1.45}
+  button,input,textarea{font:inherit;color:inherit}
+  .wrap{max-width:720px;margin:0 auto;padding:16px 14px 100px}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+  h1{font-size:18px;margin:0;font-weight:700}
+  .sub{color:var(--muted);font-size:12.5px}
+  .gear{background:none;border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;color:var(--ink)}
+  .status{font-size:12.5px;color:var(--muted);margin:0 0 12px;padding:8px 10px;border-radius:10px;background:var(--chip)}
+  .status.warn{color:var(--warn)}
+  .status.ok{color:var(--accent)}
+  /* [21차] 인앱 브라우저 경고 / 촬영 중단 복구 안내용 배너. 토스트(몇 초 뒤 사라짐)와 달리
+     사용자가 직접 닫기 전까지 화면에 남아 있어, 긴 안내문과 버튼을 담을 수 있다. */
+  .banner{font-size:13px;line-height:1.5;color:var(--warn);background:var(--chip);border:1px solid var(--warn);
+    border-radius:12px;padding:10px 12px;margin:0 0 12px}
+  .banner b{font-weight:800}
+  .actions{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:14px}
+  .btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:14px;
+    cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;
+    text-decoration:none;color:var(--ink);min-height:56px;font-size:16px}
+  .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .btn.danger{color:var(--danger);border-color:var(--danger);background:transparent}
+  .btn.small{min-height:36px;padding:7px 11px;font-size:13.5px;border-radius:10px;font-weight:500}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn svg{width:22px;height:22px;flex:none}
+  .progress{font-size:13px;color:var(--accent);margin-bottom:8px;display:none}
+  .progress.show{display:block}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .item{display:grid;grid-template-columns:24px 60px 1fr auto auto;gap:10px;align-items:center;background:var(--card);
+    border:1px solid var(--line);border-radius:14px;padding:9px}
+  .selChk{width:22px;height:22px;accent-color:var(--accent)}
+  .selChkPlaceholder{display:inline-block;width:20px;height:20px}
+  /* [25차] 사용자 요청 배치: 왼쪽 "☐ 모두선택"(목록 체크박스와 같은 줄), 오른쪽 끝 "삭제하기"(휴지통 열 위) */
+  .listToolbar{display:flex;align-items:center;gap:8px;margin:4px 0 8px;padding:6px 10px 6px 10px;font-size:14px}
+  .listToolbar .selAllWrap{display:flex;align-items:center;gap:8px;font-weight:800;white-space:nowrap}
+  .listToolbar .selAllWrap input{width:22px;height:22px;accent-color:var(--accent)}
+  .listToolbar #selCountText{color:var(--muted);flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .listToolbar .btn{padding:8px 10px;white-space:nowrap;font-size:14px}
+  .delBtn{border:1px solid var(--line);background:var(--card);color:var(--danger);border-radius:8px;
+    width:32px;height:32px;font-size:15px;line-height:1;cursor:pointer}
+  .delBtn:disabled{opacity:.4;cursor:default}
+  .item img,.item .noimg{width:60px;height:60px;object-fit:cover;border-radius:10px;background:var(--chip);display:block}
+  .item .t{font-weight:700;font-size:14px}
+  .coord{font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--muted)}
+  .badge{font-size:11px;padding:3px 8px;border-radius:8px;font-weight:700;white-space:nowrap}
+  .badge.sent{background:var(--chip);color:var(--accent)}
+  .badge.pending{background:var(--chip);color:var(--muted)}
+  .badge.failed{background:var(--chip);color:var(--danger)}
+  .errline{grid-column:1/-1;font-size:11px;color:var(--danger);word-break:break-all;margin-top:2px}
+  .empty{text-align:center;color:var(--muted);padding:40px 10px;border:1px dashed var(--line);border-radius:14px}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}
+  .overlay.open{display:flex}
+  .sheet{background:var(--card);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 16px 22px}
+  @media (min-width:700px){.overlay{align-items:center}.sheet{border-radius:18px}}
+  .sheet img{width:100%;max-height:40vh;object-fit:contain;background:#000;border-radius:12px;display:block}
+  .field{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+  .field label{font-size:12.5px;color:var(--muted)}
+  .field input,.field textarea{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 11px;width:100%}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sheet .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .sheet .bar .btn{flex:1 1 auto}
+  .sheethead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .sheethead h2{font-size:17px;margin:0}
+  .x{background:none;border:none;font-size:24px;cursor:pointer;color:var(--muted);padding:2px 8px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);
+    padding:10px 16px;border-radius:12px;font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:40;max-width:90vw}
+  .toast.show{opacity:1}
+  .hidden{display:none !important}
+  .geoinfo{font-size:13.5px;padding:10px 12px;border-radius:12px;background:var(--chip);margin-top:10px}
+  .geoinfo.warn{color:var(--warn)}
+  .tagbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .tagchip{width:44px;height:44px;border-radius:50%;border:2px solid var(--warn);background:var(--card);
+    color:var(--warn);font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;flex:none}
+  .tagchip.selected{background:var(--warn);color:var(--card);border-color:var(--warn);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--warn) 30%, transparent)}
+  .taghint{font-size:12px;color:var(--muted);margin:-4px 0 10px}
+  #camVideo{width:100%;max-height:70vh;background:#000;display:block;object-fit:cover}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>현장조사 클라이언트</h1>
+      <div class="sub">촬영 → GPS → 자동명명 → 선택 업로드 · <span id="buildTag" style="opacity:.7">v27</span></div>
+    </div>
+    <button class="gear" id="btnSettings" type="button" title="서버 설정">⚙ 설정</button>
+  </header>
+  <div class="status" id="status"></div>
+  <!-- [21차] 카카오톡 등 인앱 브라우저로 열려 있을 때의 경고(카메라 제한의 흔한 원인) -->
+  <div class="banner hidden" id="inappWarnBanner"></div>
+  <!-- [23차] 카카오톡으로 받은 파일(content://)·파일 직접 열기(file://)처럼 보안 페이지가 아닌 주소로
+       열렸을 때: 브라우저가 카메라·GPS를 원천 차단하므로, 카메라가 되는 HTTPS 주소로 여는 버튼을 보여준다. -->
+  <div class="banner hidden" id="secureWarnBanner"></div>
+  <!-- [27차] 촬영에 필요한 권한(카메라·위치) 상태 표시 + "권한 허용하기"(실제로 브라우저 권한 창을 띄움).
+       Apps Script 화면처럼 카메라 자체가 막힌 곳이면 그 이유와 "카메라가 되는 주소로 열기"를 보여준다. -->
+  <div class="banner hidden" id="permCard"></div>
+  <!-- [25차] Apps Script에 올라간 code.gs/Client가 서로 다른(예전) 버전일 때 경고 -->
+  <div class="banner hidden" id="versionWarnBanner"></div>
+  <!-- [22차] 촬영 중 앱이 닫히거나 새로고침되어 "촬영 완료"를 누르지 못한 사진을, 다음에 열 때
+       자동으로 목록에 복구했음을 알려주는 배너. (사진은 셔터를 누른 순간 이미 저장돼 있다.) -->
+  <div class="banner hidden" id="interruptedBanner"></div>
+
+  <div class="tagbar" id="tagBar"></div>
+  <div class="taghint">촬영 전 태그를 하나 선택하세요 (매 촬영마다 다시 선택합니다)</div>
+
+  <div class="actions">
+    <button class="btn primary" id="camBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      사진 촬영
+    </button>
+    <!-- [21차] 카메라를 거치지 않고, 이미 휴대폰 갤러리에 있는 사진(직접 찍었거나, 촬영 중단으로
+         이 앱이 놓친 사진 등)을 바로 가져올 수 있는 상시 보조 버튼. 이 경로는 OS 카메라 앱을
+         새로 띄우지 않으므로(이미 존재하는 사진을 "선택"만 함) 새로고침 위험 자체가 없다. -->
+    <button class="btn" id="galleryBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5.5-5.5L7 19"/></svg>
+      갤러리에서 선택
+    </button>
+  </div>
+  <!-- [22차] 예전의 <input capture>(OS 카메라 앱 대체 경로)는 제거했다 — 안드로이드 Chrome은 그
+       경로로 찍은 사진을 갤러리가 아닌 브라우저 임시 파일로만 받기 때문에, 그 사이 페이지가
+       새로고침되면 사진이 실제로 사라졌다. 갤러리 선택은 여러 장을 한 번에 고를 수 있다. -->
+  <input id="galleryInput" type="file" accept="image/*" multiple class="hidden">
+  <div class="progress" id="progress"></div>
+
+  <div class="listToolbar" id="listToolbar">
+    <label class="selAllWrap"><input type="checkbox" id="selAllChk"> 모두선택</label>
+    <span id="selCountText"></span>
+    <button class="btn primary" id="btnBulkSend" type="button" disabled>선택 업로드</button>
+    <button class="btn danger" id="btnBulkDel" type="button" disabled>삭제하기</button>
+  </div>
+  <div class="list" id="list"></div>
+</div>
+
+<!-- 촬영 확인 시트 -->
+<div class="overlay" id="captureSheet" aria-modal="true" role="dialog">
+  <div class="sheet">
+    <div class="sheethead"><h2 id="capSheetTitle">방금 촬영한 사진</h2><button class="x" id="captureCancel">&times;</button></div>
+    <img id="capImg" alt="방금 촬영한 사진">
+    <div class="geoinfo" id="capGeoInfo"></div>
+    <div id="capEditArea">
+      <div class="field"><label for="capName">명칭 (자동 부여, 수정 가능)</label><input id="capName"></div>
+      <div class="field"><label for="capMemo">메모</label><textarea id="capMemo" rows="2" placeholder="현장 상태, 특이사항 등"></textarea></div>
+      <div class="row2">
+        <div class="field"><label for="capLat">위도</label><input id="capLat" inputmode="decimal"></div>
+        <div class="field"><label for="capLng">경도</label><input id="capLng" inputmode="decimal"></div>
+      </div>
+      <div class="field"><label for="capPaste">좌표 붙여넣기 (구글지도 링크·좌표)</label><input id="capPaste" placeholder="37.5665, 126.9780"></div>
+      <div class="bar">
+        <button class="btn small" id="capRetryGeo">📍 위치 다시 가져오기</button>
+        <button class="btn small" id="capRetake">다시 촬영</button>
+      </div>
+      <div class="bar">
+        <button class="btn primary" id="capSave">촬영 완료 (저장)</button>
+      </div>
+    </div>
+    <div id="capResultArea" class="hidden">
+      <div class="field">
+        <div style="font-weight:700;margin-bottom:4px">✅ 저장되었습니다</div>
+        <div id="capResultSummary" class="sub"></div>
+      </div>
+      <div class="bar">
+        <button class="btn small" id="capResultNext">📷 새 사진 촬영</button>
+        <button class="btn primary" id="capResultClose">확인</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 인앱 카메라(라이브 미리보기) 시트: OS 카메라 앱으로 전환하지 않고 이 페이지 안에서 바로
+     촬영한다. 카메라 앱을 띄우려고 페이지를 백그라운드로 보내는 과정 자체가 없어지므로, 그
+     과정에서 안드로이드/iOS가 메모리 확보를 위해 이 페이지를 종료→새로고침해버리던 문제의
+     원인 자체가 사라진다(아래 JS의 openLiveCamera 설명 참고). -->
+<div class="overlay" id="cameraSheet" aria-modal="true" role="dialog">
+  <div class="sheet" style="padding:0;overflow:hidden">
+    <video id="camVideo" autoplay playsinline muted></video>
+    <div class="bar" style="margin:0;padding:12px 14px">
+      <button class="btn small" id="camCancelLive" type="button">취소</button>
+      <button class="btn primary" id="camShutter" type="button">📸 촬영</button>
+    </div>
+  </div>
+</div>
+
+<!-- [22차] 인앱 카메라를 쓸 수 없을 때의 안내 시트(사진이 사라질 수 있는 OS 카메라 앱 대체 경로 대신) -->
+<div class="overlay" id="camFailSheet" aria-modal="true" role="dialog">
+  <div class="sheet">
+    <div class="sheethead"><h2>이 화면에서 카메라를 열 수 없습니다</h2><button class="x" data-close>&times;</button></div>
+    <div class="geoinfo warn" id="camFailReason"></div>
+    <div class="sub" style="margin-top:10px;line-height:1.6">
+      <b>사진이 사라지지 않는 방법:</b> 휴대폰 기본 <b>카메라 앱</b>으로 먼저 찍으세요(사진은 갤러리에
+      안전하게 저장됩니다 — 카메라 설정에서 "위치 태그/위치 정보 저장"을 켜 두면 좌표도 함께 들어옵니다).
+      다 찍은 뒤 아래 버튼으로 여러 장을 한 번에 불러오면 됩니다.
+    </div>
+    <div class="bar">
+      <button class="btn small" data-close>닫기</button>
+      <button class="btn primary" id="camFailGallery">🖼 갤러리에서 선택</button>
+    </div>
+    <div class="bar hidden" id="camFailOpenSecureBar">
+      <button class="btn primary" id="camFailOpenSecure">📷 카메라가 되는 주소로 열기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 설정 시트 -->
+<div class="overlay" id="settingsSheet" aria-modal="true" role="dialog">
+  <div class="sheet">
+    <div class="sheethead"><h2>서버 설정</h2><button class="x" data-close>&times;</button></div>
+    <div class="field">
+      <label for="srvUrl">Apps Script 웹앱 URL (…/exec 로 끝남)</label>
+      <input id="srvUrl" placeholder="https://script.google.com/macros/s/xxxx/exec" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore name="field-survey-server-url">
+    </div>
+    <div class="sub" style="margin-top:8px">서버(Google 시트) 쪽 설정이 끝나면 배포된 웹앱 URL을 여기에 붙여넣으세요. 이후 촬영한 사진은 자동으로 이 서버에 전송됩니다.</div>
+    <div class="bar">
+      <button class="btn primary" id="srvSave">저장</button>
+      <button class="btn small" id="srvTest">연결 테스트</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const state = { points: [], ready: false };
+  const urlCache = new Map();
+
+  // ---------- 유틸 ----------
+  const toastEl = $("#toast"); let toastT;
+  function toast(msg, ms = 3000){ toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(()=>toastEl.classList.remove("show"), ms); }
+  function setStatus(msg, cls){ const s = $("#status"); s.textContent = msg; s.className = "status" + (cls ? " " + cls : ""); }
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const fmt = n => (typeof n === "number" && isFinite(n)) ? n.toFixed(6) : "";
+  const hasCoord = p => typeof p.lat === "number" && typeof p.lng === "number" && isFinite(p.lat) && isFinite(p.lng);
+  function fmtTime(iso){ if(!iso) return ""; const d = new Date(iso); if(isNaN(d)) return iso;
+    const z = n => String(n).padStart(2,"0"); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; }
+  function photoSrc(p){
+    if (p.photoBlob){ if (!urlCache.has(p.id)) urlCache.set(p.id, URL.createObjectURL(p.photoBlob)); return urlCache.get(p.id); }
+    return p.thumb || "";
+  }
+
+  // ---------- 서버 URL 설정 ----------
+  // [13차 2차 수정] Apps Script 웹앱이 이 페이지 자체도 함께 서빙하는 경우(…/exec?page=client 로
+  // 접속한 경우), 지금 열려 있는 주소 자체가 곧 서버(API) 주소이므로 사용자가 ⚙ 설정에서 따로
+  // URL을 붙여넣을 필요가 없다 — 처음 한 번, 저장된 값이 없을 때만 자동으로 채워준다.
+  function inferServerUrlFromLocation(){
+    if (!/\/exec(\?|$)/.test(location.pathname + location.search)) return "";
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(location.href)) return "";
+    return location.origin + location.pathname; // "?page=client" 등 쿼리는 제거
+  }
+  // [23차] Apps Script 웹앱(?page=client)으로 열린 경우 서버가 자기 URL을 window.__SERVER_URL__로
+  // 넣어 준다 — 이 값이 있으면 그것을 우선 사용·저장한다(설정 입력 불필요).
+  // [26차] 서버 주소 결정: ① 화면이 넘겨준 실제 주소(?srv= → window.__SERVER_URL__)를 그대로 쓰고,
+  // ② 저장된 주소가 아예 없을 때만 서버의 추정값(__SERVER_URL_GUESS__ = getUrl(), 부정확할 수 있음)을 쓴다.
+  //  (25차까지는 getUrl() 값으로 저장된 주소를 덮어써, 실제로 쓰던 서버와 다른 주소가 표시·사용될 수 있었다.)
+  (function adoptInjectedServerUrl(){
+    const ok = u => /^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/s\/[\w-]+\/(exec|dev)$/.test(u || "");
+    try{
+      const u = String(window.__SERVER_URL__ || "").trim();
+      const g = String(window.__SERVER_URL_GUESS__ || "").trim();
+      // [27차] GitHub Pages 등 별도 주소로 열 때는 주소 뒤 ?srv=…(서버 주소)로 받는다.
+      let own = "";
+      try{ own = new URLSearchParams(location.search).get("srv") || ""; }catch(e){}
+      if (ok(own)) localStorage.setItem("srvUrl", own);
+      else if (ok(u)) localStorage.setItem("srvUrl", u);
+      else if (!(localStorage.getItem("srvUrl") || "").trim() && ok(g)) localStorage.setItem("srvUrl", g);
+      const cp = String(window.__CLIENT_PAGE_URL__ || "").trim();
+      if (/^https:\/\//.test(cp)) localStorage.setItem("clientPageUrl", cp.replace(/[?#].*$/, ""));
+    }catch(e){}
+  })();
+  // [27차] "카메라가 되는 화면"의 주소(GitHub Pages 등). code.gs의 CLIENT_PAGE_URL로 받거나, 지금 그 주소에서 열려 있으면 자기 주소.
+  function getClientPageUrl(){
+    try{ return (localStorage.getItem("clientPageUrl") || "").trim(); }catch(e){ return ""; }
+  }
+  function getServerUrl(){
+    const saved = (localStorage.getItem("srvUrl") || "").trim();
+    if (saved) return saved;
+    const inferred = inferServerUrlFromLocation();
+    if (inferred){ localStorage.setItem("srvUrl", inferred); return inferred; }
+    return "";
+  }
+  function setServerUrl(u){ localStorage.setItem("srvUrl", u.trim()); }
+  function openSettings(){ $("#srvUrl").value = getServerUrl(); openSheet("#settingsSheet"); }
+  $("#btnSettings").addEventListener("click", openSettings);
+  $("#srvSave").addEventListener("click", () => {
+    setServerUrl($("#srvUrl").value);
+    closeSheet("#settingsSheet");
+    refreshStatusLine();
+    toast("저장했습니다");
+  });
+  $("#srvTest").addEventListener("click", async () => {
+    const u = $("#srvUrl").value.trim(); if (!u){ toast("URL을 입력해 주세요"); return; }
+    const btn = $("#srvTest"); btn.disabled = true; btn.textContent = "확인 중…";
+    try{
+      const res = await fetch(u, { method: "GET" });
+      const json = await res.json();
+      toast(json && json.ok ? `연결 성공 (서버에 ${json.rows ? json.rows.length : 0}건 있음)` : "서버 응답이 예상과 다릅니다");
+    }catch(e){ toast("연결 실패: URL과 배포 설정(Anyone 접근)을 확인해 주세요"); }
+    finally { btn.disabled = false; btn.textContent = "연결 테스트"; }
+  });
+  function refreshStatusLine(){
+    const u = getServerUrl();
+    setStatus(u ? `서버 연결됨: …${u.slice(-24)}` : "⚠ 서버 URL이 설정되지 않았습니다 — 우측 상단 ⚙ 설정에서 입력해 주세요", u ? "ok" : "warn");
+  }
+
+  // ---------- 실시간 GPS ----------
+  function requestLiveLocation(timeoutMs = 12000){
+    return new Promise(resolve => {
+      if (!("geolocation" in navigator)){ resolve({ ok:false, reason:"unsupported" }); return; }
+      let done = false;
+      const to = setTimeout(() => { if (!done){ done = true; resolve({ ok:false, reason:"timeout" }); } }, timeoutMs);
+      try{
+        navigator.geolocation.getCurrentPosition(
+          pos => { if (done) return; done = true; clearTimeout(to);
+            resolve({ ok:true, lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy }); },
+          err => { if (done) return; done = true; clearTimeout(to);
+            resolve({ ok:false, reason: err.code === 1 ? "denied" : err.code === 2 ? "unavailable" : "timeout" }); },
+          { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 }
+        );
+      }catch(e){ if (!done){ done = true; clearTimeout(to); resolve({ ok:false, reason:"error" }); } }
+    });
+  }
+  function geoFailMsg(reason){
+    return reason === "denied" ? "위치 접근이 거부되었습니다. 브라우저·휴대폰 설정에서 위치 권한을 확인해 주세요."
+      : reason === "unsupported" ? "이 브라우저에서는 위치 기능을 지원하지 않습니다."
+      : reason === "unavailable" ? "현재 위치를 확인할 수 없습니다. 실외에서 다시 시도해 주세요."
+      : "위치 확인이 시간 초과되었습니다. 실외에서 다시 시도해 주세요.";
+  }
+
+  // ---------- EXIF(GPS) 파서 ----------
+  function readExif(buf){
+    try{
+      const v = new DataView(buf);
+      if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return null;
+      let off = 2;
+      while (off + 4 < v.byteLength){
+        const marker = v.getUint16(off);
+        if ((marker & 0xFF00) !== 0xFF00) break;
+        const len = v.getUint16(off + 2);
+        if (marker === 0xFFE1 && off + 10 < v.byteLength && v.getUint32(off + 4) === 0x45786966) return parseTiff(v, off + 10);
+        if (marker === 0xFFDA) break;
+        off += 2 + len;
+      }
+    }catch(e){ console.warn("EXIF 읽기 실패", e); }
+    return null;
+  }
+  function parseTiff(v, t){
+    const le = v.getUint16(t) === 0x4949;
+    const g16 = o => v.getUint16(o, le), g32 = o => v.getUint32(o, le);
+    const SZ = {1:1,2:1,3:2,4:4,5:8,7:1,9:4,10:8};
+    function ifd(o){ const m = {}; const n = g16(o); for (let i=0;i<n;i++){ const e = o+2+i*12; m[g16(e)] = {type:g16(e+2), count:g32(e+4), e}; } return m; }
+    function val(en){
+      if (!en) return undefined;
+      const size = (SZ[en.type]||1) * en.count;
+      const p = size > 4 ? t + g32(en.e + 8) : en.e + 8;
+      const out = [];
+      for (let i=0;i<en.count;i++){
+        switch(en.type){
+          case 2: return Array.from({length:en.count}, (_,k)=>String.fromCharCode(v.getUint8(p+k))).join("").replace(/\0+$/,"");
+          case 3: out.push(g16(p+i*2)); break;
+          case 4: out.push(g32(p+i*4)); break;
+          case 5: { const d = g32(p+i*8+4); out.push(d ? g32(p+i*8)/d : 0); break; }
+          case 10:{ const d = v.getInt32(p+i*8+4, le); out.push(d ? v.getInt32(p+i*8, le)/d : 0); break; }
+          default: out.push(v.getUint8(p+i));
+        }
+      }
+      return out;
+    }
+    const res = {};
+    const ifd0 = ifd(t + g32(t + 4));
+    if (ifd0[0x8769]){ const ex = ifd(t + val(ifd0[0x8769])[0]); const dt = val(ex[0x9003]) || val(ex[0x9004]);
+      if (typeof dt === "string"){ const m = dt.match(/(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/); if (m) res.takenAt = new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5], +m[6]).toISOString(); } }
+    if (!res.takenAt && ifd0[0x0132]){ const dt = val(ifd0[0x0132]); const m = typeof dt==="string" && dt.match(/(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/); if (m) res.takenAt = new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5], +m[6]).toISOString(); }
+    if (ifd0[0x8825]){
+      const g = ifd(t + val(ifd0[0x8825])[0]);
+      const dms = a => Array.isArray(a) && a.length >= 3 ? a[0] + a[1]/60 + a[2]/3600 : NaN;
+      let lat = dms(val(g[2])), lng = dms(val(g[4]));
+      if (String(val(g[1])||"").toUpperCase().startsWith("S")) lat = -lat;
+      if (String(val(g[3])||"").toUpperCase().startsWith("W")) lng = -lng;
+      if (isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0)){ res.lat = lat; res.lng = lng; }
+    }
+    return res;
+  }
+
+  // ---------- [18차] 사진에 GPS 위치정보를 EXIF로 심기 ----------
+  // 일반 스마트폰 카메라로 찍은 사진은 "Camera" 폴더에 저장될 때 촬영 위치(GPS)가 JPEG 파일
+  // 안의 EXIF라는 메타데이터 영역에 함께 기록되어서, 사진 "상세정보"를 열어보면 지도에 위치가
+  // 바로 표시된다. 반면 이 앱의 인앱 카메라는 <video> 화면을 <canvas>로 캡처해 JPEG로 다시
+  // 인코딩하는데, 캔버스가 만드는 JPEG에는 이런 메타데이터가 전혀 없다(브라우저가 순수 이미지
+  // 픽셀만 인코딩함) — 그래서 지금까지는 위도/경도를 스프레드시트에는 기록했지만, 사진 파일
+  // 자체에는 남지 않아 휴대폰 사진 앱에서는 "위치 정보 없음"으로 보였다.
+  // 아래 함수들은 표준 EXIF(TIFF 구조) 규격에 맞춰 GPS 정보만 담은 최소한의 조각을 직접 만들어
+  // JPEG 파일에 끼워 넣는다(라이브러리 없이). 여기서 쓰는 태그 번호(0x0001~0x0004, GPSInfo
+  // 포인터 0x8825)는 위 readExif()/parseTiff()가 이미 읽을 줄 아는 바로 그 표준 태그라서,
+  // 이렇게 심어 둔 GPS 정보는 나중에 이 앱(혹은 다른 사진 앱)이 그대로 다시 읽어올 수 있다.
+  function toRational(num, den){ return [Math.round(num), den]; }
+  // 십진 좌표(예: 37.5665)를 "도 분 초" 유리수 3개로 변환 — 카메라 사진의 GPS 태그가 보통
+  // 이 형식을 쓴다. 초 단위는 소수점 아래 3자리까지 보존하려고 분모를 1000으로 둔다.
+  function decToDMS(decimal){
+    const abs = Math.abs(decimal);
+    const deg = Math.floor(abs);
+    const minFull = (abs - deg) * 60;
+    const min = Math.floor(minFull);
+    const sec = (minFull - min) * 60;
+    return [toRational(deg, 1), toRational(min, 1), toRational(Math.round(sec * 1000), 1000)];
+  }
+  function asciiBytes(str){ return new TextEncoder().encode(str); }
+  // GPS 정보(및 촬영 시각)만 담은 TIFF 구조를 바이트로 만든다. 반환값은 "Exif\0\0" 뒤에
+  // 그대로 이어 붙일 TIFF 전체 바이트 — 태그 배치는 TIFF 6.0/Exif 규격을 그대로 따름
+  // (IFD0 → GPSInfo 포인터 하나 → GPS IFD, 4바이트를 넘는 값(유리수/문자열)은 IFD 뒤
+  // 데이터 영역에 저장하고 IFD 항목에는 그 위치(오프셋)만 적음).
+  function buildGpsTiff(lat, lng, whenUTC){
+    const latRef = lat >= 0 ? "N" : "S", lngRef = lng >= 0 ? "E" : "W";
+    const latDMS = decToDMS(lat), lngDMS = decToDMS(lng);
+    const dateStr = `${whenUTC.getUTCFullYear()}:${String(whenUTC.getUTCMonth()+1).padStart(2,"0")}:${String(whenUTC.getUTCDate()).padStart(2,"0")}`;
+    const timeDMS = [toRational(whenUTC.getUTCHours(),1), toRational(whenUTC.getUTCMinutes(),1), toRational(whenUTC.getUTCSeconds(),1)];
+    const dateBytes = asciiBytes(dateStr + "\0");
+
+    const ifd0Start = 8; // TIFF 헤더(8바이트) 바로 뒤
+    const IFD0_ENTRIES = 1;
+    const gpsIfdStart = ifd0Start + 2 + 12*IFD0_ENTRIES + 4;
+    const GPS_ENTRIES = 7;
+    let cursor = gpsIfdStart + 2 + 12*GPS_ENTRIES + 4; // GPS IFD 바로 뒤부터 외부 데이터 영역
+    const latOffset = cursor; cursor += 8*3;
+    const lngOffset = cursor; cursor += 8*3;
+    const timeOffset = cursor; cursor += 8*3;
+    const dateOffset = cursor; cursor += dateBytes.length;
+    const totalLen = cursor;
+
+    const buf = new Uint8Array(totalLen);
+    const dv = new DataView(buf.buffer);
+    const LE = true;
+
+    buf[0]=0x49; buf[1]=0x49; dv.setUint16(2, 0x002A, LE); dv.setUint32(4, ifd0Start, LE); // "II" + magic42 + IFD0 오프셋
+
+    let p = ifd0Start;
+    dv.setUint16(p, IFD0_ENTRIES, LE); p += 2;
+    dv.setUint16(p, 0x8825, LE); dv.setUint16(p+2, 4, LE); dv.setUint32(p+4, 1, LE); dv.setUint32(p+8, gpsIfdStart, LE); p += 12; // GPSInfo 포인터
+    dv.setUint32(p, 0, LE); // IFD0 다음 IFD 없음
+
+    p = gpsIfdStart;
+    dv.setUint16(p, GPS_ENTRIES, LE); p += 2;
+    function writeEntry(tag, type, count, inlineBytes, extOffset){
+      dv.setUint16(p, tag, LE); dv.setUint16(p+2, type, LE); dv.setUint32(p+4, count, LE);
+      if (extOffset != null) dv.setUint32(p+8, extOffset, LE);
+      else { buf.set(inlineBytes, p+8); for (let i=inlineBytes.length;i<4;i++) buf[p+8+i]=0; }
+      p += 12;
+    }
+    writeEntry(0x0000, 1, 4, new Uint8Array([2,2,0,0]));        // GPSVersionID
+    writeEntry(0x0001, 2, 2, asciiBytes(latRef + "\0"));         // GPSLatitudeRef
+    writeEntry(0x0002, 5, 3, null, latOffset);                   // GPSLatitude
+    writeEntry(0x0003, 2, 2, asciiBytes(lngRef + "\0"));         // GPSLongitudeRef
+    writeEntry(0x0004, 5, 3, null, lngOffset);                   // GPSLongitude
+    writeEntry(0x0007, 5, 3, null, timeOffset);                  // GPSTimeStamp(UTC)
+    writeEntry(0x001D, 2, dateBytes.length, null, dateOffset);   // GPSDateStamp(UTC)
+    dv.setUint32(p, 0, LE); // GPS IFD 다음 IFD 없음
+
+    function writeRationals(offset, rationals){
+      let o = offset;
+      rationals.forEach(([num, den]) => { dv.setUint32(o, num, LE); dv.setUint32(o+4, den, LE); o += 8; });
+    }
+    writeRationals(latOffset, latDMS);
+    writeRationals(lngOffset, lngDMS);
+    writeRationals(timeOffset, timeDMS);
+    buf.set(dateBytes, dateOffset);
+    return buf;
+  }
+  // JPEG 바이트(SOI 0xFFD8 바로 뒤)에 위 TIFF를 "APP1/Exif" 마커로 끼워 넣는다. 캔버스가 만든
+  // JPEG는 보통 APP0(JFIF) 마커가 있지만, JPEG는 여러 APPn 마커를 허용하고 어떤 뷰어도 Exif
+  // (APP1)를 찾아서 읽으므로 그냥 맨 앞에 추가해도 문제없다.
+  function insertExifIntoJpeg(jpegBytes, tiffBytes){
+    if (jpegBytes[0] !== 0xFF || jpegBytes[1] !== 0xD8) throw new Error("not-a-jpeg");
+    const exifHeader = asciiBytes("Exif\0\0");
+    const segmentData = new Uint8Array(exifHeader.length + tiffBytes.length);
+    segmentData.set(exifHeader, 0); segmentData.set(tiffBytes, exifHeader.length);
+    const segmentLen = segmentData.length + 2; // 길이 필드 자신(2바이트) 포함
+    if (segmentLen > 0xFFFF) throw new Error("exif-segment-too-large"); // GPS만 담으므로 실제로는 넘을 일이 없음
+    const marker = new Uint8Array(4 + segmentData.length);
+    marker[0] = 0xFF; marker[1] = 0xE1; // APP1
+    marker[2] = (segmentLen >> 8) & 0xFF; marker[3] = segmentLen & 0xFF;
+    marker.set(segmentData, 4);
+    const out = new Uint8Array(2 + marker.length + (jpegBytes.length - 2));
+    out[0] = 0xFF; out[1] = 0xD8;
+    out.set(marker, 2);
+    out.set(jpegBytes.subarray(2), 2 + marker.length);
+    return out;
+  }
+  // 좌표가 없으면 원본 그대로 돌려주고, 뭔가 실패해도(예상치 못한 바이트 형식 등) 사진 자체는
+  // 잃지 않도록 원본 blob으로 안전하게 대체한다.
+  async function embedGpsExif(blob, lat, lng, whenUTC){
+    if (lat == null || lng == null || !isFinite(lat) || !isFinite(lng)) return blob;
+    try{
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const tiff = buildGpsTiff(lat, lng, whenUTC || new Date());
+      const withExif = insertExifIntoJpeg(bytes, tiff);
+      return new Blob([withExif], { type: "image/jpeg" });
+    }catch(e){ console.warn("사진에 GPS 정보 기록 실패(사진은 그대로 저장/전송됩니다)", e); return blob; }
+  }
+
+  // ---------- 이미지 축소 ----------
+  async function decode(file){
+    try { return await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch { return await new Promise((ok, no) => { const img = new Image(); img.onload = () => ok(img); img.onerror = no; img.src = URL.createObjectURL(file); }); }
+  }
+  function scale(src, max, q, asDataUrl){
+    const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
+    const r = Math.min(1, max / Math.max(w0, h0));
+    const c = document.createElement("canvas"); c.width = Math.round(w0*r); c.height = Math.round(h0*r);
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    if (asDataUrl) return Promise.resolve(c.toDataURL("image/jpeg", q));
+    return new Promise(ok => c.toBlob(ok, "image/jpeg", q));
+  }
+  function blobToBase64(blob){
+    return new Promise((res, rej) => { const r = new FileReader();
+      r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
+  }
+
+  // ---------- 좌표 문자열 해석 ----------
+  function parseCoordText(s){
+    if (!s) return null; s = decodeURIComponent(s.trim());
+    let m = s.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || s.match(/[?&](?:q|query|ll|destination)=(-?\d+\.?\d*),\s*(-?\d+\.?\d*)/)
+         || s.match(/(-?\d{1,3}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)/);
+    if (m){ const lat = +m[1], lng = +m[2]; if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return {lat, lng}; }
+    m = s.match(/(\d+)°\s*(\d+)['′]\s*([\d.]+)["″]?\s*([NS])[\s,]+(\d+)°\s*(\d+)['′]\s*([\d.]+)["″]?\s*([EW])/i);
+    if (m){ let lat = +m[1] + m[2]/60 + m[3]/3600, lng = +m[5] + m[6]/60 + m[7]/3600;
+      if (/S/i.test(m[4])) lat = -lat; if (/W/i.test(m[8])) lng = -lng; return {lat, lng}; }
+    return null;
+  }
+
+  // ---------- 자동 명명: (태그_)YYYYMMDD_00001 ----------
+  function nextAutoName(tag){
+    const seq = (parseInt(localStorage.getItem("seqCounter") || "0", 10) || 0) + 1;
+    localStorage.setItem("seqCounter", String(seq));
+    const d = new Date(), z = n => String(n).padStart(2, "0");
+    const base = `${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${String(seq).padStart(5, "0")}`;
+    return tag ? `${tag}_${base}` : base;
+  }
+
+  // ---------- 촬영 전 태그 선택 (CT/VM/VD/AV/WF/KP/IP 중 하나, 촬영마다 매번 다시 선택) ----------
+  const TAGS = ["CT", "VM", "VD", "AV", "WF", "KP", "IP"];
+  let selectedTag = null;
+  function renderTagBar(){
+    $("#tagBar").innerHTML = TAGS.map(t =>
+      `<button type="button" class="tagchip${t === selectedTag ? " selected" : ""}" data-tag="${t}">${t}</button>`
+    ).join("");
+  }
+  function setSelectedTag(t){ selectedTag = (t === selectedTag) ? null : t; renderTagBar(); }
+  $("#tagBar").addEventListener("click", e => {
+    const btn = e.target.closest(".tagchip"); if (!btn) return;
+    setSelectedTag(btn.dataset.tag);
+  });
+  renderTagBar();
+
+  // [22차] 예전(10차~21차)의 "촬영 중 새로고침 감지" 표시(sessionStorage "captureInFlight")는
+  // OS 카메라 앱 대체 경로 전용이었는데, 그 경로 자체를 제거했으므로 남아 있는 표시만 지운다.
+  try{ sessionStorage.removeItem("captureInFlight"); }catch(e){}
+  // [22차] 미완료 사진(draft) 자동 복구 — 이 앱은 이제 셔터를 누르는 순간(또는 갤러리에서 사진을
+  // 받는 순간) 사진을 IndexedDB에 draft로 먼저 저장한다(아래 persistDraft). 그 뒤 "촬영 완료"를
+  // 누르기 전에 화면이 꺼지거나, 다른 앱으로 전환되어 브라우저가 탭을 정리하거나, 뒤로가기 등으로
+  // 페이지가 닫혀도 사진은 이미 저장소에 있다. 다음에 앱을 열면 여기서 그 draft들을 정상 사진으로
+  // 마무리(리사이즈·GPS EXIF 기록)해 목록에 "대기중"으로 넣고, 배너로 알려준다.
+  async function recoverDrafts(){
+    let all = [];
+    try{ all = await idbAll(); }catch(e){ return; }
+    const drafts = all.filter(r => r.draft);
+    if (!drafts.length) return;
+    const recovered = [];
+    for (const d of drafts){
+      try{ recovered.push(await finalizeRecord(d, { recovered: true })); }
+      catch(e){ console.error("draft 복구 실패", e); }
+    }
+    await reloadPoints();
+    if (recovered.length) showRecoveredBanner(recovered);
+  }
+  function showRecoveredBanner(recs){
+    const b = $("#interruptedBanner");
+    const needSave = recs.filter(r => r.needsDeviceSave);
+    b.innerHTML = `앱이 중간에 닫혀 "촬영 완료"를 누르지 못했던 사진 <b>${recs.length}장</b>을
+      <b>그대로 복구해 목록에 '대기중'으로 넣었습니다</b>(셔터를 누른 순간 이미 저장돼 있었습니다).
+      ${needSave.length ? `아직 휴대폰 사진 파일로는 저장되지 않았으니, 필요하면 아래 버튼을 눌러 주세요.` : ""}
+      <div class="bar" style="margin-top:8px">
+        ${needSave.length ? `<button type="button" class="btn primary small" id="recoveredSaveDevice">📥 휴대폰에도 저장 (${needSave.length}장)</button>` : ""}
+        <button type="button" class="btn small" id="recoverDismiss">닫기</button>
+      </div>`;
+    b.classList.remove("hidden");
+    const sv = $("#recoveredSaveDevice");
+    if (sv) sv.addEventListener("click", async () => {
+      sv.disabled = true;
+      for (const r of needSave){
+        const cur = (await idbAll()).find(x => x.id === r.id);
+        if (!cur || !cur.photoBlob) continue;
+        saveFileToDevice(cur.photoBlob, cur.name + ".jpg");
+        delete cur.needsDeviceSave; await idbPut(cur);
+        await new Promise(res => setTimeout(res, 400)); // 연속 다운로드가 막히지 않도록 간격
+      }
+      b.classList.add("hidden");
+      toast(`${needSave.length}장을 휴대폰에 저장했습니다`);
+    }, { once:true });
+    $("#recoverDismiss").addEventListener("click", () => { b.classList.add("hidden"); }, { once:true });
+  }
+  // [21차] 카카오톡/네이버 앱/라인/인스타그램/페이스북 등 "인앱 브라우저"(앱 안에서 열리는
+  // 내장 브라우저)는 getUserMedia(카메라)·geolocation 권한을 자체적으로 제한하거나 차단하는
+  // 사례가 널리 보고되어 있다 — 이 앱의 "인앱 카메라"가 실패해 OS 카메라 앱 대체 경로(새로고침
+  // 위험이 있는 경로)로 넘어가는 가장 흔한 원인 중 하나로 추정된다. User-Agent로 감지해, 실패를
+  // 겪기 전에 미리 "다른 브라우저로 열기"를 안내한다(실패 시에도 한 번 더 안내함, 아래 camBtn
+  // 핸들러 참고).
+  function detectInAppBrowser(){
+    const ua = navigator.userAgent || "";
+    if (/KAKAOTALK/i.test(ua)) return "카카오톡";
+    if (/NAVER\(inapp/i.test(ua) || /NAVER_APP/i.test(ua)) return "네이버 앱";
+    if (/\bLine\//i.test(ua)) return "라인(LINE)";
+    if (/FBAN|FBAV|FB_IAB/i.test(ua)) return "페이스북";
+    if (/Instagram/i.test(ua)) return "인스타그램";
+    return null;
+  }
+  function showInAppWarning(name){
+    const b = $("#inappWarnBanner");
+    b.innerHTML = `⚠ 현재 <b>${esc(name)}</b> 인앱 브라우저로 열려 있습니다. 이런 인앱 브라우저는
+      카메라 권한을 제한해 "촬영 중 새로고침" 문제가 특히 자주 발생합니다. 우측 상단 메뉴(⋮ 또는
+      공유 아이콘)에서 <b>"다른 브라우저로 열기"</b>(Chrome/Samsung Internet/Safari)를 선택하면
+      이 문제가 대부분 사라집니다.
+      <div class="bar" style="margin-top:8px">
+        <button type="button" class="btn small" id="inappCopyLink">이 페이지 주소 복사</button>
+      </div>`;
+    b.classList.remove("hidden");
+    const btn = $("#inappCopyLink");
+    if (btn) btn.addEventListener("click", async () => {
+      try{ await navigator.clipboard.writeText(location.href); toast("주소를 복사했습니다 — Chrome/Safari 주소창에 붙여넣어 열어주세요", 5000); }
+      catch(e){ toast(location.href, 6000); }
+    }, { once:true });
+  }
+  const __inAppBrowserName = detectInAppBrowser();
+  if (__inAppBrowserName) showInAppWarning(__inAppBrowserName);
+
+  // [23차] 10차~22차 "촬영 중 새로고침/사진 사라짐"의 진짜 출발점: 카카오톡으로 받은 client.html을
+  // 열면 주소가 content://com.kakao... (파일 직접 열기는 file://)가 된다. 이런 주소는 브라우저가 "보안
+  // 페이지(HTTPS)"로 인정하지 않아 카메라(getUserMedia)와 GPS(geolocation)를 권한 창조차 없이 막는다
+  // (Chrome 정책 — 이 앱 코드로는 바꿀 수 없음). 그래서 인앱 카메라가 항상 NotAllowedError로 실패했고,
+  // 예전엔 OS 카메라 앱으로 넘어가며 새로고침·유실이 생겼던 것. 해결: 같은 화면을 Apps Script 웹앱의
+  // HTTPS 주소(…/exec?page=client)로 연다 — 거기서는 카메라·GPS가 정상 허용된다.
+  const __insecurePage = !window.isSecureContext || /^content:$/i.test(location.protocol); // file://은 브라우저가 보안 컨텍스트로 볼 때만 허용
+  // [27차] Google Apps Script 웹앱 화면은 Google이 만든 iframe(googleusercontent) 안에서 돌고, 그 iframe에는
+  // 카메라 사용 허가(Permissions Policy "camera")가 없다 — 그래서 권한 창도 없이 NotAllowedError가 나고,
+  // Chrome 사이트 설정에도 카메라 항목이 생기지 않는다(위치는 허가돼 있어 항목이 생김). Google 문서도 카메라가
+  // 필요하면 별도 도메인에 올리라고 안내한다. 이 경우를 미리 감지해 정확한 이유와 대안을 보여준다.
+  const __cameraPolicyBlocked = (() => {
+    try{
+      const fp = document.permissionsPolicy || document.featurePolicy;
+      return !!(fp && typeof fp.allowsFeature === "function" && !fp.allowsFeature("camera"));
+    }catch(e){ return false; }
+  })();
+  function cameraPageLink(){
+    const cp = getClientPageUrl(); const srv = getServerUrl();
+    if (!cp) return "";
+    return cp + (srv ? "?srv=" + encodeURIComponent(srv.replace(/\?.*$/, "")) : "");
+  }
+  function openCameraPage(){
+    const url = cameraPageLink();
+    if (!url){ toast("카메라용 주소(GitHub Pages)가 아직 설정되지 않았습니다 — SETUP.md '카메라용 주소 만들기'를 참고하세요", 7000); return; }
+    let w = null;
+    try{ w = window.open(url, "_blank"); }catch(e){}
+    if (!w){ try{ window.top.location.href = url; return; }catch(e){} location.href = url; }
+  }
+  const PERM_LABEL = { granted:"허용됨 ✅", denied:"거부됨 ❌", prompt:"확인 필요", unknown:"확인 필요" };
+  async function permState(name){
+    try{ if (navigator.permissions && navigator.permissions.query){ const r = await navigator.permissions.query({ name }); return r.state; } }catch(e){}
+    return "unknown";
+  }
+  async function renderPermCard(){
+    const card = $("#permCard");
+    if (__insecurePage){ card.classList.add("hidden"); return; } // content:// 등은 secureWarnBanner가 담당
+    if (__cameraPolicyBlocked){
+      const link = cameraPageLink();
+      card.innerHTML = `<b>이 화면(Google Apps Script)에서는 Google 정책상 카메라를 쓸 수 없습니다.</b>
+        Google이 이 화면을 감싸는 틀에 카메라 사용을 허용하지 않아, 휴대폰·Chrome 설정을 바꿔도 권한 창이 뜨지 않습니다
+        (위치는 허용됨). ${link ? `아래 버튼으로 <b>카메라가 되는 화면</b>을 열고, 그 화면을 "홈 화면에 추가"해서 쓰세요.`
+        : `관리자가 SETUP.md의 <b>"카메라용 주소 만들기(GitHub Pages)"</b>를 한 번 해 두면 여기에 바로 가는 버튼이 생깁니다.`}
+        지금 당장은 휴대폰 기본 카메라 앱으로 찍고 <b>갤러리에서 선택</b>으로 불러올 수 있습니다.
+        <div class="bar" style="margin-top:8px">${link ? `<button type="button" class="btn primary small" id="permOpenCamPage">📷 카메라가 되는 화면 열기</button>` : ""}</div>`;
+      card.classList.remove("hidden");
+      const ob = $("#permOpenCamPage"); if (ob) ob.addEventListener("click", openCameraPage);
+      return;
+    }
+    const cam = await permState("camera"), geo = await permState("geolocation");
+    if (cam === "granted" && geo === "granted"){ card.classList.add("hidden"); return; }
+    const deniedHelp = (cam === "denied" || geo === "denied")
+      ? `<br>거부된 권한은 주소창 왼쪽 아이콘(🎚 또는 🔒) → <b>권한</b>에서 '허용'으로 바꾼 뒤 새로고침하세요(이 주소에서는 카메라 항목이 정상적으로 나타납니다).` : "";
+    card.innerHTML = `<b>촬영에 필요한 권한</b> — 📷 카메라: <b>${PERM_LABEL[cam] || cam}</b> · 📍 위치: <b>${PERM_LABEL[geo] || geo}</b>
+      <br>아래 버튼을 누르면 브라우저가 권한을 물어봅니다. 두 가지 모두 <b>'허용'</b>을 눌러 주세요.${deniedHelp}
+      <div class="bar" style="margin-top:8px"><button type="button" class="btn primary small" id="permAskBtn">🔓 권한 허용하기</button>
+      <button type="button" class="btn small" id="permLater">나중에</button></div>`;
+    card.classList.remove("hidden");
+    $("#permAskBtn").addEventListener("click", requestAllPermissions);
+    $("#permLater").addEventListener("click", () => card.classList.add("hidden"));
+  }
+  // 실제 권한 창 띄우기: 카메라(바로 끔) → 위치 순서로 요청
+  async function requestAllPermissions(){
+    const btn = $("#permAskBtn"); if (btn) btn.disabled = true;
+    try{
+      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      st.getTracks().forEach(t => t.stop());
+    }catch(e){ console.warn("camera permission", e); }
+    await new Promise(res => {
+      try{ navigator.geolocation.getCurrentPosition(() => res(), () => res(), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }); }
+      catch(e){ res(); }
+    });
+    await renderPermCard();
+    if ($("#permCard").classList.contains("hidden")) toast("카메라·위치 권한이 모두 허용되었습니다");
+  }
+  function secureClientUrl(){
+    const u = getServerUrl();
+    // [27차] 카메라용 주소(GitHub Pages)를 알면 그쪽으로(Apps Script 화면은 카메라가 막혀 있음)
+    const cp = cameraPageLink(); if (cp) return cp;
+    if (!/^https:\/\//.test(u)) return "";
+    const base = u.replace(/\?.*$/, "");
+    // [26차] 지금 쓰던 서버 주소를 그대로 넘겨, 열린 화면이 같은 서버를 쓰게 한다(getUrl() 오차 방지).
+    return base + "?page=client&srv=" + encodeURIComponent(base);
+  }
+  function openSecureClient(){
+    const target = secureClientUrl();
+    if (!target){ toast("먼저 ⚙ 설정에서 서버 URL을 입력해 주세요"); openSettings(); return; }
+    location.href = target;
+  }
+  function showSecureWarning(){
+    const b = $("#secureWarnBanner");
+    const target = secureClientUrl();
+    const where = /^content:/i.test(location.protocol) ? "카카오톡 등에서 받은 파일(content://)"
+      : /^file:/i.test(location.protocol) ? "휴대폰에 저장된 파일(file://)" : "보안 연결(HTTPS)이 아닌 주소";
+    b.innerHTML = `<b>지금은 ${where}로 열려 있어 브라우저가 카메라와 GPS를 막습니다.</b>
+      (Chrome 보안 정책이라 이 화면에서는 허용할 방법이 없습니다.) 아래 버튼으로 <b>같은 화면을 보안 주소(HTTPS)로</b>
+      열면 사진 촬영과 GPS가 정상 동작합니다. 열린 화면에서 Chrome 메뉴 ⋮ → <b>"홈 화면에 추가"</b>를 해 두면
+      다음부터 앱처럼 바로 열 수 있습니다.
+      ${state.points && state.points.length ? `<br>※ 이 화면에 있는 '대기중' 사진은 이 화면에만 저장돼 있으니, 먼저 여기서 '선택 업로드'로 올려 두세요.` : ""}
+      <div class="bar" style="margin-top:8px">
+        ${target ? `<button type="button" class="btn primary small" id="openSecureBtn">📷 카메라가 되는 주소로 열기</button>
+        <button type="button" class="btn small" id="copySecureBtn">주소 복사</button>` : `<span>⚙ 설정에서 서버 URL을 먼저 입력하세요.</span>`}
+      </div>`;
+    b.classList.remove("hidden");
+    const ob = $("#openSecureBtn"); if (ob) ob.addEventListener("click", openSecureClient);
+    const cb = $("#copySecureBtn"); if (cb) cb.addEventListener("click", async () => {
+      try{ await navigator.clipboard.writeText(target); toast("주소를 복사했습니다 — Chrome 주소창에 붙여넣어 여세요"); }
+      catch(e){ prompt("아래 주소를 복사해 Chrome 주소창에 붙여넣으세요", target); }
+    });
+  }
+
+  // ---------- IndexedDB (전송 로그 겸 로컬 백업) ----------
+  const DB_NAME = "fieldSurveyClientDB", STORE = "points";
+  function idbOpen(){
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "id" }); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function idbAll(){ const db = await idbOpen(); return new Promise((res, rej) => {
+    const r = db.transaction(STORE, "readonly").objectStore(STORE).getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+  async function idbPut(rec){ const db = await idbOpen(); return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite"); tx.objectStore(STORE).put(rec); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+  async function idbDelete(id){ const db = await idbOpen(); return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite"); tx.objectStore(STORE).delete(id); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
+
+  // [22차] draft(셔터는 눌렀지만 아직 "촬영 완료" 전인 사진)는 목록에 보이지 않는다 — 촬영
+  // 확인 화면에서 편집 중이거나, 앱이 중간에 닫혀 다음 실행 때 recoverDrafts()가 마무리할 대상이다.
+  async function reloadPoints(){ state.points = (await idbAll()).filter(r => !r.draft).sort((a,b)=> b.createdAt.localeCompare(a.createdAt)); state.ready = true; render(); }
+  async function savePoint(rec){ await idbPut(rec); await reloadPoints(); }
+
+  // ---------- 서버 전송 ----------
+  async function sendToServer(rec){
+    const url = getServerUrl();
+    if (!url) return { ok:false, error:"no-url" };
+    try{
+      const payload = {
+        name: rec.name, lat: rec.lat, lng: rec.lng, memo: rec.memo,
+        takenAt: rec.takenAt, coordSource: rec.coordSource,
+        photoBase64: rec.photoBlob ? await blobToBase64(rec.photoBlob) : null
+      };
+      const res = await fetch(url, { method: "POST", body: JSON.stringify(payload) });
+      const raw = await res.text();
+      let json;
+      try{ json = JSON.parse(raw); }
+      catch(parseErr){
+        // 서버가 JSON이 아닌 응답(주로 HTML 오류/로그인/권한 페이지)을 돌려준 경우.
+        // Apps Script 배포가 오래됐거나(코드 수정 후 "새 배포" 안 함), Drive 접근 권한이
+        // 아직 승인되지 않았을 때 흔히 발생함.
+        const hint = /<!doctype|<html|accounts\.google\.com|권한|permission|authoriz/i.test(raw)
+          ? " (서버가 HTML/권한 오류 페이지를 반환함 — Apps Script 배포 설정과 Drive 권한 승인 여부를 확인하세요)"
+          : "";
+        return { ok:false, error: `invalid-response(HTTP ${res.status}): ${raw.slice(0,120)}${hint}` };
+      }
+      return json && json.ok ? { ok:true, photoUrl: json.photoUrl, rowId: json.rowId } : { ok:false, error: (json && json.error) || "server-error" };
+    }catch(e){ return { ok:false, error: String(e) }; }
+  }
+  async function trySend(rec, opts){
+    opts = opts || {};
+    rec.sendStatus = "sending"; render();
+    const r = await sendToServer(rec);
+    rec.sendStatus = r.ok ? "sent" : "failed";
+    rec.sendError = r.ok ? "" : r.error;
+    // [19차] rec.rowId는 더 이상 저장하지 않는다 — 전에는 "클라이언트에서 삭제" 시 서버(시트)
+    // 쪽도 같이 지우기 위한 식별자로 썼으나, 그 동작 자체가 제거됐다(위 data-del 핸들러 참고).
+    await idbPut(rec); await reloadPoints();
+    // [18차] 여러 장을 한꺼번에 올리는 중(opts.silent)에는 실패할 때마다 토스트가 쌓여 시끄러우니
+    // 개별 실패 토스트는 생략하고, 호출한 쪽(선택 업로드)이 끝난 뒤 한 번에 요약해서 알려준다.
+    if (!r.ok && !opts.silent) toast(r.error === "no-url" ? "서버 URL이 설정되지 않았습니다. ⚙ 설정에서 입력해 주세요." : `전송 실패: ${r.error}`);
+  }
+
+  // ---------- [18차] 목록에서 여러 장 선택해서 업로드 ----------
+  // 선택(체크박스)은 두 가지 용도로 쓰인다 — ① 선택 업로드: "대기중"/"실패" 상태인 사진만 대상
+  // (서버 전송은 항상 새 행을 만드는 방식(create)이라서, 이미 "전송됨"인 사진을 다시 올리면
+  // 시트에 같은 사진이 중복으로 쌓이기 때문에 isSelectable()로 걸러서 제외한다).
+  // ② [19차] 선택 삭제: 전송 여부와 무관하게 이 기기의 목록(IndexedDB)에서만 지우는 기능이라
+  // 서버 쪽에 아무 영향이 없으므로 모든 항목을 대상으로 한다 — 그래서 체크박스 자체는
+  // isSelectable()과 상관없이 모든 항목에 항상 표시한다(위 render() 참고).
+  let selectedIds = new Set();
+  function isSelectable(p){ return p.sendStatus === "pending" || p.sendStatus === "failed"; }
+  function pruneSelection(){
+    const ok = new Set(state.points.map(p => p.id));
+    for (const id of Array.from(selectedIds)) if (!ok.has(id)) selectedIds.delete(id);
+  }
+  function updateListToolbar(){
+    pruneSelection();
+    const all = state.points;
+    const bar = $("#listToolbar");
+    bar.classList.remove("hidden");
+    $("#selAllChk").disabled = !all.length;
+    const selectedAll = all.filter(p => selectedIds.has(p.id));
+    const selectedUploadable = selectedAll.filter(isSelectable);
+    const selAllChk = $("#selAllChk");
+    selAllChk.checked = selectedAll.length > 0 && selectedAll.length === all.length;
+    selAllChk.indeterminate = selectedAll.length > 0 && selectedAll.length < all.length;
+    $("#selCountText").textContent = selectedAll.length ? `${selectedAll.length}/${all.length}` : `총 ${all.length}건`;
+    $("#btnBulkSend").disabled = selectedUploadable.length === 0;
+    $("#btnBulkSend").textContent = selectedUploadable.length ? `선택 업로드 (${selectedUploadable.length})` : "선택 업로드";
+    $("#btnBulkDel").disabled = selectedAll.length === 0;
+    $("#btnBulkDel").textContent = selectedAll.length ? `삭제하기 (${selectedAll.length})` : "삭제하기";
+  }
+  $("#selAllChk").addEventListener("change", e => {
+    if (e.target.checked) state.points.forEach(p => selectedIds.add(p.id));
+    else selectedIds.clear();
+    render();
+  });
+  $("#btnBulkSend").addEventListener("click", async () => {
+    const ids = Array.from(selectedIds).filter(id => { const r = state.points.find(p => p.id === id); return r && isSelectable(r); });
+    if (!ids.length) return;
+    $("#btnBulkSend").disabled = true; $("#btnBulkDel").disabled = true; $("#selAllChk").disabled = true;
+    let okCount = 0, failCount = 0;
+    $("#progress").classList.add("show");
+    for (let i = 0; i < ids.length; i++){
+      const rec = state.points.find(p => p.id === ids[i]);
+      if (!rec || !isSelectable(rec)) continue; // 선택한 사이 상태가 바뀌었으면(이미 전송 등) 건너뜀
+      $("#progress").textContent = `선택한 사진 업로드 중… (${i+1}/${ids.length})`;
+      await trySend(rec, { silent: true });
+      if (rec.sendStatus === "sent") okCount++; else failCount++;
+    }
+    $("#progress").classList.remove("show");
+    selectedIds.clear(); // 업로드 대상이 아니었던(전송됨 등) 선택 항목도 포함해 전체 선택 해제
+    $("#selAllChk").disabled = !state.points.length;
+    render();
+    toast(failCount ? `${okCount}건 업로드 완료, ${failCount}건 실패` : `${okCount}건 모두 업로드했습니다`);
+  });
+  // [19차] 선택한 항목을 이 기기의 목록(IndexedDB)에서만 삭제한다 — 서버(시트)에는 절대 요청을
+  // 보내지 않는다. 이미 전송된 사진이 선택에 포함돼 있어도 대시보드에는 그대로 남는다.
+  $("#btnBulkDel").addEventListener("click", async () => {
+    const recs = Array.from(selectedIds).map(id => state.points.find(p => p.id === id)).filter(Boolean);
+    if (!recs.length) return;
+    if (!confirm(`선택한 ${recs.length}장을 목록에서 삭제할까요? 되돌릴 수 없습니다.\n\n(참고: 휴대폰에 저장된 사진 파일은 자동으로 삭제되지 않습니다 — 필요하면 휴대폰 다운로드함/갤러리에서 직접 삭제해 주세요. 이미 서버로 전송된 사진은 대시보드에 그대로 남아있습니다.)`)) return;
+    $("#btnBulkSend").disabled = true; $("#btnBulkDel").disabled = true; $("#selAllChk").disabled = true;
+    for (const rec of recs){
+      if (urlCache.has(rec.id)){ URL.revokeObjectURL(urlCache.get(rec.id)); urlCache.delete(rec.id); }
+      await idbDelete(rec.id);
+      selectedIds.delete(rec.id);
+    }
+    await reloadPoints(); // 내부에서 render()까지 호출함
+    $("#selAllChk").disabled = !state.points.length;
+    toast(`${recs.length}장을 목록에서 삭제했습니다(서버에 전송된 사진은 대시보드에 그대로 유지됩니다).`, 5000);
+  });
+
+  // ---------- 촬영 → GPS → 확인 화면 ----------
+  let captureDraft = null, capCoordDirty = false;
+  // [13차] 이 앱은 "인앱 카메라"(아래 openLiveCamera, getUserMedia 기반)로 촬영한다 — 다른 앱으로
+  // 전환하지 않고 이 페이지 안에서 바로 찍는다. [22차] 인앱 카메라를 쓸 수 없을 때 예전처럼 OS
+  // 카메라 앱(<input capture>)으로 넘어가던 대체 경로는 제거했다(아래 camBtn 핸들러 설명 참고).
+  let liveStream = null;
+  // 성공/실패 사유를 호출부(camBtn 핸들러)가 사용자에게 직접 보여줄 수 있도록 객체로 반환한다.
+  // (예전엔 실패 사유가 console.warn으로만 남아 사용자/우리 모두 "왜 안 되는지" 알 길이 없었음 —
+  // 13차 1차 수정이 실제 기기에서 효과가 없었던 핵심 원인 중 하나로 보임.)
+  // [21차] 일부 기기/브라우저는 `facingMode:{ideal:"environment"}` 같은 구체적인 제약에서
+  // OverconstrainedError 등으로 실패하면서도, 더 느슨한 제약으로는 실제로 카메라를 쓸 수 있는
+  // 경우가 있다 — 그런 경우까지 "인앱 카메라 실패"로 단정해 불필요하게 OS 카메라 앱 대체
+  // 경로(새로고침 위험이 있는 경로)로 넘어가는 일을 줄이기 위해, 제약을 단계적으로 완화하며
+  // 최대 3번 재시도한다. 마지막 시도(`video:true`)까지 실패해야 진짜로 실패로 본다.
+  async function openLiveCamera(){
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+      console.warn("인앱 카메라 사용 불가: getUserMedia 자체가 없음. isSecureContext=" + window.isSecureContext + ", location=" + location.href);
+      return { ok:false, reason:"unsupported", secure: window.isSecureContext };
+    }
+    const attempts = [
+      { video: { facingMode: { ideal: "environment" } }, audio: false },
+      { video: { facingMode: "environment" }, audio: false },
+      { video: true, audio: false }
+    ];
+    let lastErr = null;
+    for (const constraints of attempts){
+      try{
+        liveStream = await navigator.mediaDevices.getUserMedia(constraints);
+        const v = $("#camVideo"); v.srcObject = liveStream;
+        openSheet("#cameraSheet");
+        try{ await v.play(); }catch(e){ /* autoplay 속성으로 대부분 자동 재생됨 */ }
+        return { ok:true };
+      }catch(e){
+        lastErr = e;
+        console.warn("인앱 카메라 시도 실패 " + JSON.stringify(constraints), e);
+      }
+    }
+    console.warn("인앱 카메라 권한/사용 실패(모든 제약 재시도 소진)", lastErr, "isSecureContext=" + window.isSecureContext);
+    return { ok:false, reason: (lastErr && (lastErr.name || lastErr.message)) || String(lastErr), secure: window.isSecureContext };
+  }
+  // [21차] getUserMedia 실패 사유(DOMException.name)를 사람이 읽고 바로 행동할 수 있는 문구로
+  // 바꾼다 — 예전엔 "NotAllowedError" 같은 원문 코드만 보여줘 사용자가 뭘 해야 할지 알 수 없었다.
+  function camFailGuide(reason){
+    switch(reason){
+      case "NotAllowedError": return "카메라 권한이 거부되어 있습니다 — 브라우저 주소창 옆 자물쇠(또는 설정)에서 이 사이트의 카메라 권한을 허용한 뒤 새로고침해 주세요.";
+      case "NotFoundError": return "이 기기에서 사용 가능한 카메라를 찾지 못했습니다.";
+      case "NotReadableError": return "다른 앱이 카메라를 이미 사용 중일 수 있습니다 — 다른 카메라 앱을 모두 종료한 뒤 다시 시도해 주세요.";
+      case "OverconstrainedError": return "이 기기의 카메라가 요청한 조건을 지원하지 않습니다.";
+      case "unsupported": return "이 브라우저는 인앱 카메라 기능 자체를 지원하지 않습니다.";
+      default: return "";
+    }
+  }
+  function closeLiveCamera(){
+    if (liveStream){ liveStream.getTracks().forEach(t => t.stop()); liveStream = null; }
+    $("#camVideo").srcObject = null;
+    closeSheet("#cameraSheet");
+  }
+  async function captureFromLiveStream(){
+    const track = liveStream && liveStream.getVideoTracks()[0];
+    // 가능하면 ImageCapture API로 센서 원본 해상도의 고화질 사진을 받고(OS 카메라 앱과 비슷한
+    // 화질), 지원하지 않는 브라우저에서는 현재 미리보기 프레임을 캔버스로 캡처한다(화질이
+    // 영상 해상도로 제한되지만 현장조사 용도로는 충분하다).
+    if (track && "ImageCapture" in window){
+      try{ const blob = await new ImageCapture(track).takePhoto(); if (blob) return blob; }
+      catch(e){ console.warn("ImageCapture 실패, 화면 캡처로 대체", e); }
+    }
+    const v = $("#camVideo");
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth || 1280; c.height = v.videoHeight || 960;
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    return new Promise(res => c.toBlob(b => res(b), "image/jpeg", 0.92));
+  }
+  function saveFileToDevice(file, filename){
+    try{
+      const url = URL.createObjectURL(file);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; a.style.display = "none";
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+    }catch(e){ console.warn("휴대폰 저장 실패", e); }
+  }
+  function extOf(file){
+    const m = /\.[a-zA-Z0-9]+$/.exec(file.name || ""); if (m) return m[0];
+    return file.type === "image/png" ? ".png" : ".jpg";
+  }
+  $("#camShutter").addEventListener("click", async () => {
+    const btn = $("#camShutter"); btn.disabled = true;
+    try{
+      const blob = await captureFromLiveStream();
+      if (!blob){ toast("사진 캡처에 실패했습니다. 다시 시도해 주세요."); return; }
+      const file = new File([blob], "capture.jpg", { type: blob.type || "image/jpeg" });
+      const pending = window._pendingGeo; window._pendingGeo = null;
+      const autoName = nextAutoName(selectedTag);
+      closeLiveCamera();
+      // [22차] openCaptureFlow는 가장 먼저 이 사진을 IndexedDB에 draft로 저장한다(persistDraft) —
+      // 즉 셔터를 누른 순간 사진은 이미 기기 저장소에 기록된다(스마트폰 카메라 앱과 같은 동작).
+      await openCaptureFlow(file, pending, autoName, { alreadySavedToDevice: false });
+    }catch(e){ console.error(e); toast("사진 캡처에 실패했습니다. 다시 시도해 주세요."); }
+    finally { btn.disabled = false; }
+  });
+  $("#camCancelLive").addEventListener("click", () => { window._pendingGeo = null; closeLiveCamera(); });
+  $("#camBtn").addEventListener("click", async () => {
+    if (!getServerUrl()) { toast("먼저 ⚙ 설정에서 서버 URL을 입력해 주세요"); openSettings(); return; }
+    if (!selectedTag) { toast("촬영 전 태그(CT/VM/VD/AV/WF/KP/IP)를 먼저 선택하세요"); return; }
+    if (__insecurePage){
+      // [23차] 보안 페이지가 아니면 카메라 시도 자체가 무조건 실패하므로 바로 정확한 이유와 해결 버튼을 보여준다.
+      $("#camFailReason").textContent = "이 화면은 카카오톡 파일(content://)·파일 직접 열기(file://)처럼 보안 주소(HTTPS)가 아닌 곳에서 열려 있어, 브라우저(Chrome)가 카메라와 GPS를 원천 차단합니다. 아래 '카메라가 되는 주소로 열기'를 누르면 같은 화면이 보안 주소로 열리고 촬영이 됩니다.";
+      $("#camFailOpenSecureBar").classList.toggle("hidden", !secureClientUrl());
+      openSheet("#camFailSheet");
+      return;
+    }
+    if (__cameraPolicyBlocked){
+      $("#camFailReason").textContent = "이 화면(Google Apps Script 웹앱)은 Google이 카메라 사용을 막아 둔 틀 안에서 실행됩니다. 그래서 휴대폰·Chrome 설정과 관계없이 카메라 권한 창이 뜨지 않습니다(위치는 허용됨). '카메라가 되는 화면 열기'로 별도 주소(GitHub Pages)의 같은 화면을 열어 주세요.";
+      $("#camFailOpenSecureBar").classList.toggle("hidden", !cameraPageLink());
+      $("#camFailOpenSecure").textContent = "📷 카메라가 되는 화면 열기";
+      openSheet("#camFailSheet");
+      return;
+    }
+    window._pendingGeo = requestLiveLocation(12000);
+    const cam = await openLiveCamera();
+    if (!cam.ok){
+      // [22차] 예전에는 여기서 OS 카메라 앱(<input capture>)으로 자동 대체했다. 그러나 안드로이드
+      // Chrome은 그 경로로 찍은 사진을 갤러리가 아니라 브라우저 전용 임시 파일로만 받기 때문에,
+      // 카메라 앱이 떠 있는 동안 이 페이지가 정리(새로고침)되면 사진이 실제로 영구히 사라졌다
+      // (10차~21차의 "촬영 중 새로고침" 문제의 정체). 그 경로는 웹페이지가 막을 방법이 없으므로
+      // 아예 쓰지 않고, 대신 원인과 해결 방법, 그리고 "기본 카메라 앱으로 찍고(갤러리에 안전하게
+      // 저장됨) 갤러리에서 불러오기"라는 사진이 절대 사라지지 않는 경로를 안내한다.
+      window._pendingGeo = null;
+      const secureNote = cam.secure === false ? " · 보안되지 않은 주소(파일을 직접 연 경우 등)입니다 — SETUP.md의 '방법 A'(웹앱 주소로 열기)를 권장합니다." : "";
+      const inappNote = __inAppBrowserName ? ` · ${__inAppBrowserName} 인앱 브라우저로 열려 있습니다 — 오른쪽 위 메뉴에서 'Chrome/Safari 등 다른 브라우저로 열기'를 선택하면 대부분 해결됩니다.` : "";
+      const guide = camFailGuide(cam.reason);
+      $("#camFailReason").textContent = `사유: ${cam.reason}${guide ? " — " + guide : ""}${secureNote}${inappNote}`;
+      $("#camFailOpenSecureBar").classList.add("hidden");
+      openSheet("#camFailSheet");
+      if (__inAppBrowserName) showInAppWarning(__inAppBrowserName);
+    }
+  });
+  $("#camFailOpenSecure").addEventListener("click", () => { if (__cameraPolicyBlocked) openCameraPage(); else openSecureClient(); });
+  $("#camFailGallery").addEventListener("click", () => { closeSheet("#camFailSheet"); $("#galleryInput").click(); });
+  // 갤러리에서 선택: 카메라를 새로 띄우지 않고 이미 휴대폰(갤러리)에 있는 사진을 가져온다.
+  // `capture` 속성이 없어 "이미 존재하는 사진을 선택"하는 것이므로 새로고침 위험이 없다.
+  // [22차] 여러 장을 한 번에 고를 수 있다(1장이면 기존처럼 확인 화면, 2장 이상이면 일괄 등록).
+  $("#galleryBtn").addEventListener("click", () => {
+    if (!getServerUrl()) { toast("먼저 ⚙ 설정에서 서버 URL을 입력해 주세요"); openSettings(); return; }
+    if (!selectedTag) { toast("사진을 불러오기 전 태그(CT/VM/VD/AV/WF/KP/IP)를 먼저 선택하세요"); return; }
+    $("#galleryInput").click();
+  });
+  $("#galleryInput").addEventListener("change", async e => {
+    const files = Array.from(e.target.files || []); e.target.value = "";
+    if (!files.length) return;
+    $("#interruptedBanner").classList.add("hidden");
+    if (files.length > 1){ await importManyFromGallery(files); return; }
+    const file = files[0];
+    const autoName = nextAutoName(selectedTag);
+    // 이미 휴대폰에 있는 사진이라 다시 저장할 필요가 없고(alreadySavedToDevice:true), 지금
+    // 서 있는 위치가 아니라 "사진이 실제로 찍힌 위치"가 맞아야 하므로 실시간 GPS 조회는
+    // 건너뛰고 사진 속 GPS(EXIF)를 쓴다.
+    const skipLiveGeo = Promise.resolve({ ok:false, reason:"gallery-import" });
+    await openCaptureFlow(file, skipLiveGeo, autoName, { alreadySavedToDevice: true });
+  });
+  async function importManyFromGallery(files){
+    $("#progress").classList.add("show");
+    $("#progress").textContent = `사진 ${files.length}장 저장 중…`;
+    // 1) 어떤 가공보다 먼저, 모든 원본을 저장소에 기록한다(중간에 앱이 닫혀도 다음 실행 때 복구됨).
+    const drafts = [];
+    for (const f of files){
+      try{ drafts.push(await persistDraft(f, nextAutoName(selectedTag), { alreadySavedToDevice: true })); }
+      catch(e){ console.error(e); }
+    }
+    // 2) 한 장씩 리사이즈 + 사진 속 GPS 읽기 + 확정
+    let ok = 0, noGps = 0;
+    for (let i = 0; i < drafts.length; i++){
+      $("#progress").textContent = `사진 처리 중… (${i+1}/${drafts.length})`;
+      try{ const r = await finalizeRecord(drafts[i]); ok++; if (!hasCoord(r)) noGps++; }
+      catch(e){ console.error(e); }
+    }
+    $("#progress").classList.remove("show");
+    await reloadPoints();
+    resetTagSelection();
+    toast(`${ok}장을 목록에 '대기중'으로 추가했습니다${noGps ? ` (그중 ${noGps}장은 사진에 위치정보가 없어 '좌표 없음' — 대시보드 지도에서 위치를 지정할 수 있습니다)` : ""}. 체크 후 '선택 업로드'로 올리세요.`, 7000);
+  }
+
+  // ---------- [22차] 사진을 받은 순간 바로 저장(draft) → 가공 → 확정 ----------
+  function newId(){ return "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+  // 가장 먼저 호출된다: 아무 가공 없이 원본 그대로 IndexedDB에 기록한다. 이 await가 끝난 시점부터는
+  // 화면이 꺼지든, 다른 앱으로 가든, 페이지가 새로고침되든 사진은 사라지지 않는다.
+  async function persistDraft(file, autoName, opts){
+    opts = opts || {};
+    const rec = {
+      id: newId(), draft: true, name: autoName, memo: "", lat: null, lng: null, accuracy: null, coordSource: "none",
+      takenAt: new Date(file.lastModified || Date.now()).toISOString(), createdAt: new Date().toISOString(),
+      thumb: "", photoBlob: null, rawBlob: file, sendStatus: "pending",
+      needsDeviceSave: !opts.alreadySavedToDevice
+    };
+    await idbPut(rec);
+    return rec;
+  }
+  async function processPhoto(blob){
+    const exif = readExif(await blob.arrayBuffer()) || {};
+    const bmp = await decode(blob);
+    const thumb = await scale(bmp, 240, 0.7, true);
+    const big = await scale(bmp, 1600, 0.82, false);
+    return { exif, thumb, big };
+  }
+  // draft를 정상 기록으로 확정한다(갤러리 일괄 등록, 다음 실행 시 자동 복구, 가공 실패 시 공용).
+  // 가공에 실패해도 원본을 그대로 사진으로 남긴다 — 어떤 경우에도 사진을 버리지 않는다.
+  async function finalizeRecord(rec, opts){
+    opts = opts || {};
+    if (!rec.photoBlob && rec.rawBlob){
+      try{
+        const p = await processPhoto(rec.rawBlob);
+        rec.thumb = p.thumb; rec.photoBlob = p.big;
+        if (p.exif.takenAt) rec.takenAt = p.exif.takenAt;
+        if (!hasCoord(rec) && p.exif.lat != null){ rec.lat = p.exif.lat; rec.lng = p.exif.lng; rec.coordSource = "exif"; }
+      }catch(e){ console.warn("사진 가공 실패 — 원본 그대로 보관", e); rec.photoBlob = rec.rawBlob; }
+    }
+    if (hasCoord(rec) && rec.photoBlob){
+      try{ rec.photoBlob = await embedGpsExif(rec.photoBlob, rec.lat, rec.lng, new Date(rec.takenAt)); }catch(e){}
+    }
+    delete rec.rawBlob; delete rec.draft;
+    if (opts.recovered) rec.recovered = true;
+    await idbPut(rec);
+    return rec;
+  }
+  async function openCaptureFlow(file, pendingGeoPromise, autoName, opts){
+    opts = opts || {};
+    // 1단계: 저장부터. (저장소 자체가 실패하는 극히 드문 경우엔 원본을 휴대폰에 바로 내려받아 둔다.)
+    let draft;
+    try{ draft = await persistDraft(file, autoName, opts); }
+    catch(e){
+      console.error("draft 저장 실패", e);
+      if (!opts.alreadySavedToDevice) saveFileToDevice(file, autoName + extOf(file));
+      toast("기기 저장소에 기록하지 못해 사진 원본을 휴대폰에 바로 저장했습니다", 6000);
+      return;
+    }
+    $("#progress").classList.add("show"); $("#progress").textContent = "사진 처리 중…";
+    let exif = {}, thumb = "", big = null;
+    try{
+      ({ exif, thumb, big } = await processPhoto(file));
+    }catch(e){
+      console.error(e);
+      // 가공 실패: 원본은 이미 저장돼 있으므로 원본 그대로 목록에 확정해 둔다.
+      try{ await finalizeRecord(draft); await reloadPoints(); }catch(e2){ console.error(e2); }
+      $("#progress").classList.remove("show");
+      toast("사진 처리에 실패했지만, 원본 사진은 목록에 '대기중'으로 저장했습니다", 6000);
+      return;
+    }
+    // 2단계: 가공 결과를 즉시 반영(원본 대신 리사이즈본 보관)
+    draft.thumb = thumb; draft.photoBlob = big; delete draft.rawBlob;
+    if (exif.takenAt) draft.takenAt = exif.takenAt;
+    if (exif.lat != null){ draft.lat = exif.lat; draft.lng = exif.lng; draft.coordSource = "exif"; }
+    try{ await idbPut(draft); }catch(e){ console.error(e); }
+
+    $("#progress").textContent = "위치 확인 중… (실외에서는 몇 초 안에 끝납니다)";
+    const geo = pendingGeoPromise ? await pendingGeoPromise : await requestLiveLocation(10000);
+    $("#progress").classList.remove("show");
+    // 3단계: 실시간 GPS가 있으면 그것을 우선(갤러리 사진은 위에서 GPS 조회를 건너뛰어 EXIF 유지)
+    if (geo && geo.ok){ draft.lat = geo.lat; draft.lng = geo.lng; draft.accuracy = geo.accuracy; draft.coordSource = "live"; }
+    try{ await idbPut(draft); }catch(e){ console.error(e); }
+
+    captureDraft = { ...draft, _geoFailReason: (geo && !geo.ok && draft.coordSource === "none") ? geo.reason : null };
+    capCoordDirty = false;
+    $("#capImg").src = thumb;
+    $("#capName").value = captureDraft.name;
+    $("#capMemo").value = "";
+    $("#capPaste").value = "";
+    $("#capLat").value = hasCoord(draft) ? draft.lat.toFixed(6) : "";
+    $("#capLng").value = hasCoord(draft) ? draft.lng.toFixed(6) : "";
+    $("#capSheetTitle").textContent = "방금 촬영한 사진";
+    $("#capEditArea").classList.remove("hidden");
+    $("#capGeoInfo").classList.remove("hidden");
+    $("#capResultArea").classList.add("hidden");
+    renderCapGeoInfo();
+    openSheet("#captureSheet");
+  }
+  // [22차] 확인 화면에서 입력 중인 명칭/메모/좌표도 바로바로 draft에 반영 — 입력 도중 앱이 닫혀도
+  // 다음 실행 때 그 내용 그대로 복구된다.
+  let draftEditTimer = null;
+  function persistDraftEdits(){
+    clearTimeout(draftEditTimer);
+    draftEditTimer = setTimeout(async () => {
+      if (!captureDraft) return;
+      try{
+        const cur = (await idbAll()).find(r => r.id === captureDraft.id && r.draft);
+        if (!cur) return;
+        cur.name = $("#capName").value.trim() || cur.name;
+        cur.memo = $("#capMemo").value.trim();
+        const la = parseFloat($("#capLat").value), ln = parseFloat($("#capLng").value);
+        if (isFinite(la) && isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180){
+          cur.lat = la; cur.lng = ln; if (capCoordDirty) cur.coordSource = "manual";
+        }
+        await idbPut(cur);
+      }catch(e){ console.warn(e); }
+    }, 300);
+  }
+  ["#capName","#capMemo","#capLat","#capLng","#capPaste"].forEach(sel => $(sel).addEventListener("input", persistDraftEdits));
+  function renderCapGeoInfo(){
+    const d = captureDraft; if (!d) return;
+    const box = $("#capGeoInfo"); box.classList.remove("warn");
+    if (d.coordSource === "live") box.innerHTML = `📍 촬영 시점 휴대폰 GPS 좌표를 받았습니다${d.accuracy ? ` (오차 ±${Math.round(d.accuracy)}m)` : ""}.`;
+    else if (d.coordSource === "exif") box.textContent = "휴대폰 GPS는 받지 못해, 사진 속 GPS(EXIF) 정보를 대신 사용했습니다.";
+    else { box.classList.add("warn"); box.textContent = `좌표를 받지 못했습니다${d._geoFailReason ? ` — ${geoFailMsg(d._geoFailReason)}` : ""} 아래에서 다시 시도하거나 직접 입력해 주세요.`; }
+  }
+  $("#capLat").addEventListener("input", () => capCoordDirty = true);
+  $("#capLng").addEventListener("input", () => capCoordDirty = true);
+  $("#capPaste").addEventListener("input", e => {
+    const c = parseCoordText(e.target.value);
+    if (c){ $("#capLat").value = c.lat.toFixed(6); $("#capLng").value = c.lng.toFixed(6); capCoordDirty = true; }
+  });
+  $("#capRetryGeo").addEventListener("click", async () => {
+    const btn = $("#capRetryGeo"); btn.disabled = true; btn.textContent = "위치 확인 중…";
+    const geo = await requestLiveLocation(10000);
+    btn.disabled = false; btn.textContent = "📍 위치 다시 가져오기";
+    if (geo.ok){
+      captureDraft.lat = geo.lat; captureDraft.lng = geo.lng; captureDraft.accuracy = geo.accuracy; captureDraft.coordSource = "live"; captureDraft._geoFailReason = null;
+      $("#capLat").value = geo.lat.toFixed(6); $("#capLng").value = geo.lng.toFixed(6); capCoordDirty = false;
+      renderCapGeoInfo(); toast("위치를 받았습니다"); persistDraftEdits();
+    } else { captureDraft._geoFailReason = geo.reason; renderCapGeoInfo(); toast(geoFailMsg(geo.reason)); }
+  });
+  // "다시 촬영"은 지금 사진을 버리고 새로 찍겠다는 명시적 선택이므로 이 draft만 지운다.
+  $("#capRetake").addEventListener("click", async () => {
+    if (captureDraft){ try{ await idbDelete(captureDraft.id); }catch(e){} }
+    closeSheet("#captureSheet"); $("#camBtn").click();
+  });
+  // 저장을 마치면(확인/새 사진 촬영) 태그 선택을 초기화해서 다음 촬영 때는 반드시 다시 골라야
+  // 하도록 한다. 단, "다시 촬영"(capRetake)은 같은 촬영 시도를 되풀이하는 것이라 태그를 유지한다.
+  function resetTagSelection(){ selectedTag = null; renderTagBar(); }
+  // [22차] X(닫기)를 눌러도 사진을 버리지 않는다 — 스마트폰 카메라 앱처럼, 찍은 사진은 지우라고
+  // 하기 전까지 남는다. 지금까지 입력한 내용 그대로 목록에 '대기중'으로 보관한다(지우려면 목록 🗑).
+  $("#captureCancel").addEventListener("click", async () => {
+    if (captureDraft){
+      const ok = await commitCapture({ quiet: true });
+      if (!ok) return;
+      toast("사진은 목록에 '대기중'으로 보관했습니다. 필요 없으면 목록에서 🗑로 지우세요.", 5000);
+    }
+    closeSheet("#captureSheet"); resetTagSelection();
+  });
+  $("#capSave").addEventListener("click", () => commitCapture({ quiet: false }));
+  // 확인 화면의 내용을 확정 저장한다. 성공하면 true.
+  async function commitCapture(o){
+    if (!captureDraft) return true;
+    const lat = parseFloat($("#capLat").value), lng = parseFloat($("#capLng").value);
+    const has = isFinite(lat) && isFinite(lng);
+    if (($("#capLat").value || $("#capLng").value) && (!has || Math.abs(lat) > 90 || Math.abs(lng) > 180)){ toast("좌표 형식을 확인해 주세요"); return false; }
+    clearTimeout(draftEditTimer);
+    const rec = { ...captureDraft };
+    delete rec._geoFailReason; delete rec.draft; delete rec.rawBlob;
+    rec.name = $("#capName").value.trim() || rec.name;
+    rec.memo = $("#capMemo").value.trim();
+    if (has){ if (capCoordDirty) rec.coordSource = "manual"; rec.lat = lat; rec.lng = lng; }
+    else { rec.lat = null; rec.lng = null; rec.coordSource = "none"; }
+    const needDeviceSave = !!rec.needsDeviceSave; delete rec.needsDeviceSave;
+    $("#capSave").disabled = true;
+    try{
+      // [18차] 최종 확정된 좌표를 사진 자체의 EXIF에 심는다(일반 카메라 사진처럼 "상세정보"에 위치 표시).
+      if (hasCoord(rec) && rec.photoBlob) rec.photoBlob = await embedGpsExif(rec.photoBlob, rec.lat, rec.lng, new Date(rec.takenAt));
+      // [22차] 저장소 확정(draft 해제)을 먼저 하고, 그 다음 휴대폰 사진 파일로 내려받는다.
+      await savePoint(rec);
+      captureDraft = null;
+      // 인앱 카메라로 찍은 사진만 휴대폰에 저장한다(갤러리에서 불러온 사진은 이미 휴대폰에 있음).
+      // 서버로 보내는 사진과 완전히 같은 파일(GPS 포함) 한 장이다.
+      if (needDeviceSave && rec.photoBlob) saveFileToDevice(rec.photoBlob, rec.name + ".jpg");
+      if (!o.quiet){
+        $("#capSheetTitle").textContent = "저장 완료";
+        $("#capEditArea").classList.add("hidden");
+        $("#capGeoInfo").classList.add("hidden");
+        $("#capResultArea").classList.remove("hidden");
+        $("#capResultSummary").innerHTML = `
+          <b>${esc(rec.name)}</b><br>
+          ${hasCoord(rec) ? `${fmt(rec.lat)}, ${fmt(rec.lng)}` : "좌표 없음"} · ${esc(sourceLabelCap(rec.coordSource))}<br>
+          ${rec.memo ? esc(rec.memo) + "<br>" : ""}${esc(fmtTime(rec.takenAt))}`;
+      }
+      // [20차] 저장된 사진은 "대기중"으로 목록에만 쌓이고, "선택 업로드"를 눌러야 서버로 전송된다.
+      return true;
+    }catch(e){
+      console.error(e);
+      // 확정에 실패해도 사진은 draft로 저장소에 남아 있어 다음 실행 때 자동 복구된다.
+      toast("저장을 마치지 못했습니다 — 사진은 기기에 임시 보관되어 있어 앱을 다시 열면 자동 복구됩니다.", 6000);
+      return false;
+    }
+    finally { $("#capSave").disabled = false; }
+  }
+  function sourceLabelCap(s){ return s === "live" ? "휴대폰GPS" : s === "exif" ? "사진GPS" : s === "manual" ? "직접입력" : "출처없음"; }
+  $("#capResultClose").addEventListener("click", () => { closeSheet("#captureSheet"); resetTagSelection(); });
+  $("#capResultNext").addEventListener("click", () => { closeSheet("#captureSheet"); resetTagSelection(); $("#camBtn").click(); });
+
+  // ---------- 목록 렌더 ----------
+  function statusBadge(s){
+    if (s === "sent") return `<span class="badge sent">전송됨</span>`;
+    if (s === "sending") return `<span class="badge pending">전송 중…</span>`;
+    if (s === "failed") return `<span class="badge failed" data-retry>실패·재전송</span>`;
+    return `<span class="badge pending">대기중</span>`;
+  }
+  // [19차] 전송여부와 무관하게 항상 체크박스를 보여준다 — '선택 업로드'뿐 아니라 '선택 삭제'
+  // (아래 btnBulkDel, 로컬 목록에서만 삭제)에도 쓰이기 때문. 업로드 대상 여부는 isSelectable()로
+  // 별도 걸러서 선택 업로드 버튼 쪽에서만 적용한다(아래 updateListToolbar/btnBulkSend 참고).
+  function render(){
+    const list = $("#list");
+    // [24차] 선택/업로드/삭제 도구줄은 사진이 없어도 항상 보인다(버튼만 비활성) — 예전엔 0장일 때 숨겨서
+    // 새 주소(저장소가 비어 있음)로 옮겼을 때 "선택·업로드·삭제 기능이 사라졌다"로 보였다.
+    if (!state.ready){ list.innerHTML = `<div class="empty">불러오는 중…</div>`; updateListToolbar(); return; }
+    if (!state.points.length){ list.innerHTML = `<div class="empty">아직 기록이 없습니다.<br>위의 <b>사진 촬영</b>을 눌러 첫 지점을 기록하세요.</div>`; updateListToolbar(); return; }
+    list.innerHTML = state.points.map(p => `
+      <div class="item" data-id="${esc(p.id)}">
+        <input type="checkbox" class="selChk" data-sel="${esc(p.id)}" ${selectedIds.has(p.id) ? "checked" : ""} title="선택 (업로드/삭제용)">
+        ${p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : `<div class="noimg"></div>`}
+        <div>
+          <div class="t">${esc(p.name)}</div>
+          <div class="coord">${hasCoord(p) ? `${fmt(p.lat)}, ${fmt(p.lng)}` : "좌표 없음"} · ${esc(fmtTime(p.takenAt))}</div>
+        </div>
+        ${statusBadge(p.sendStatus)}
+        <button class="delBtn" data-del title="삭제">🗑</button>
+        ${p.sendStatus === "failed" && p.sendError ? `<div class="errline">⚠ ${esc(p.sendError)}</div>` : ""}
+      </div>`).join("");
+    updateListToolbar();
+  }
+  $("#list").addEventListener("change", e => {
+    const chk = e.target.closest("input.selChk[data-sel]"); if (!chk) return;
+    const id = chk.dataset.sel;
+    if (chk.checked) selectedIds.add(id); else selectedIds.delete(id);
+    updateListToolbar();
+  });
+  $("#list").addEventListener("click", async e => {
+    const id = e.target.closest(".item")?.dataset.id; if (!id) return;
+    const rec = state.points.find(p => p.id === id); if (!rec) return;
+    if (e.target.closest("[data-retry]")){ trySend(rec); return; }
+    if (e.target.closest("[data-del]")){
+      // [19차] "전송됨" 상태와 무관하게 항상 삭제 가능(sendStatus를 확인하지 않음). 단, 이
+      // 삭제는 **이 기기의 목록(IndexedDB)만** 지운다 — 서버(시트)에 이미 전송된 기록은
+      // 절대 건드리지 않는다. (18차 2차에서는 rec.rowId가 있으면 서버 쪽도 같이 지웠으나,
+      // 그 결과 대시보드에서 이미 보고된 사진이 함께 사라지는 문제가 있어 19차에서 제거함 —
+      // 서버 쪽 삭제는 대시보드에서 사용자가 직접 삭제 버튼을 눌렀을 때만 일어난다.)
+      // 휴대폰에 다운로드로 저장된 사진 "파일" 자체는 브라우저 보안 정책상 웹페이지가 나중에
+      // 다시 찾아 지울 방법이 없어(어떤 웹사이트든 사용자 휴대폰 파일을 마음대로 삭제할 수
+      // 있으면 안 되므로 막혀 있음) 자동으로 지울 수 없다 — 그래서 확인 창에 파일명을 함께
+      // 보여줘, 필요하면 사용자가 휴대폰 다운로드함/갤러리에서 직접 찾아 지울 수 있게 안내한다.
+      const deviceFileName = `${rec.name}.jpg`;
+      if (!confirm(`"${rec.name}" 사진을 목록에서 삭제할까요? 되돌릴 수 없습니다.\n\n(참고: 휴대폰에 저장된 사진 파일(${deviceFileName})은 자동으로 삭제되지 않습니다 — 지우려면 휴대폰의 다운로드함/갤러리에서 직접 삭제해 주세요. 이미 서버로 전송된 사진이면 대시보드에는 그대로 남아있습니다.)`)) return;
+      const delBtn = e.target.closest("[data-del]"); delBtn.disabled = true;
+      if (urlCache.has(id)){ URL.revokeObjectURL(urlCache.get(id)); urlCache.delete(id); }
+      await idbDelete(id);
+      await reloadPoints();
+      toast(`목록에서 삭제했습니다 (휴대폰 사진 파일은 직접 삭제: ${deviceFileName})`, 5000);
+    }
+  });
+
+  // ---------- 시트 공통 ----------
+  function openSheet(sel){ $(sel).classList.add("open"); }
+  function closeSheet(sel){ $(sel).classList.remove("open"); if (sel === "#captureSheet") captureDraft = null; }
+  document.querySelectorAll(".overlay").forEach(o => {
+    o.addEventListener("click", e => {
+      // [22차] 촬영 확인/카메라 화면은 바깥(어두운 배경)을 터치해도 닫히지 않는다 — 예전엔 메모 입력 후
+      // 키보드를 닫으려고 화면 위쪽을 누르기만 해도 방금 찍은 사진이 안내 없이 사라졌다.
+      if (e.target === o && (o.id === "captureSheet" || o.id === "cameraSheet")) return;
+      if (e.target === o || e.target.closest("[data-close]")) closeSheet("#" + o.id);
+    });
+  });
+
+  refreshStatusLine();
+  // [22차] 브라우저가 저장 공간 부족 시 이 앱의 저장소(사진)를 임의로 정리하지 않도록 "영구 저장"을 요청.
+  try{ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
+  // [25차] 버전 불일치 감지 — 24차까지 고쳤는데 휴대폰엔 v13이 계속 열렸던 사례(Apps Script의 Client
+  // 파일이 예전 내용이거나 "새 버전"으로 재배포하지 않음). 서버(code.gs)가 자기 버전을 주입하므로 비교한다.
+  (function checkVersions(){
+    const CLIENT_VERSION = 27;
+    const inAppsScript = /googleusercontent\.com$/i.test(location.hostname) || !!window.__SERVER_URL__;
+    if (!inAppsScript) return;
+    const sv = Number(window.__SERVER_VERSION__ || 0);
+    let msg = "";
+    if (!sv) msg = `Apps Script의 <b>code.gs가 예전 버전</b>입니다. 최신 code.gs로 바꾼 뒤 <b>배포 → 배포 관리 → 수정 → 버전: 새 버전 → 배포</b>를 눌러 주세요.`;
+    else if (sv > CLIENT_VERSION) msg = `Apps Script의 <b>Client 파일이 예전 버전(v${CLIENT_VERSION})</b>입니다(서버는 v${sv}). 최신 client.html 전체를 Client 파일에 붙여넣고 새 버전으로 배포해 주세요.`;
+    else if (sv < CLIENT_VERSION) msg = `Apps Script의 <b>code.gs가 예전 버전(v${sv})</b>입니다(화면은 v${CLIENT_VERSION}). 최신 code.gs로 바꾸고 새 버전으로 배포해 주세요.`;
+    if (!msg) return;
+    const b = $("#versionWarnBanner"); b.innerHTML = "⚠ " + msg; b.classList.remove("hidden");
+  })();
+  reloadPoints().then(recoverDrafts).then(() => { if (__insecurePage) showSecureWarning(); renderPermCard(); });
+  if (!getServerUrl()) setTimeout(openSettings, 400);
+})();
+</script>
+</body>
+</html>
