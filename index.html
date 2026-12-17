@@ -77,6 +77,19 @@
   .sheet .bar .btn{flex:1 1 auto}
   .sheethead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
   .sheethead h2{font-size:17px;margin:0}
+  /* [28차] 촬영 확인 화면 머리줄: [저장] [명칭] [×] (사용자 요청 배치) */
+  .caphead{display:flex;align-items:flex-end;gap:8px;margin-bottom:10px}
+  .caphead #capSave{flex:0 0 auto;padding:12px 18px;font-size:16px}
+  .caphead .field{flex:1;min-width:0;margin:0}
+  .caphead .field input{width:100%}
+  .caphead .x{flex:0 0 auto;align-self:center}
+  /* [28차] 사진 아래 "촬영 위치" 지도 — 현재 위치를 "요기" 글자 포인트로 표시 */
+  #capMap{height:190px;border-radius:12px;margin:10px 0 6px;overflow:hidden;background:var(--chip);position:relative}
+  #capMap .mapmsg{position:absolute;inset:0;z-index:1000;background:var(--chip);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;text-align:center;padding:10px}
+  .yogi{background:#e53935;color:#fff;font:800 14px/1 sans-serif;padding:6px 9px;border-radius:14px;border:2px solid #fff;
+    box-shadow:0 2px 6px rgba(0,0,0,.5);white-space:nowrap;transform:translate(-50%,-100%);position:absolute;left:0;top:-6px}
+  .yogi::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-6px;border:6px solid transparent;border-top-color:#e53935}
+  .yogiDot{width:10px;height:10px;border-radius:50%;background:#e53935;border:2px solid #fff;margin:-5px 0 0 -5px}
   .x{background:none;border:none;font-size:24px;cursor:pointer;color:var(--muted);padding:2px 8px}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);
     padding:10px 16px;border-radius:12px;font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:40;max-width:90vw}
@@ -99,7 +112,7 @@
   <header>
     <div>
       <h1>현장조사 클라이언트</h1>
-      <div class="sub">촬영 → GPS → 자동명명 → 선택 업로드 · <span id="buildTag" style="opacity:.7">v27</span></div>
+      <div class="sub">촬영 → GPS → 자동명명 → 선택 업로드 · <span id="buildTag" style="opacity:.7">v28</span></div>
     </div>
     <button class="gear" id="btnSettings" type="button" title="서버 설정">⚙ 설정</button>
   </header>
@@ -152,11 +165,18 @@
 <!-- 촬영 확인 시트 -->
 <div class="overlay" id="captureSheet" aria-modal="true" role="dialog">
   <div class="sheet">
-    <div class="sheethead"><h2 id="capSheetTitle">방금 촬영한 사진</h2><button class="x" id="captureCancel">&times;</button></div>
+    <!-- [28차] 머리줄: [저장] [명칭(자동 부여, 수정 가능)] [×] — 저장 완료 후에는 제목줄로 바뀜 -->
+    <div class="caphead" id="capHead">
+      <button class="btn primary" id="capSave" type="button">저장</button>
+      <div class="field"><label for="capName">명칭 (자동 부여, 수정 가능)</label><input id="capName"></div>
+      <button class="x" id="captureCancel" type="button">&times;</button>
+    </div>
+    <div class="sheethead hidden" id="capResultHead"><h2 id="capSheetTitle">저장 완료</h2><button class="x" id="captureCancel2" type="button">&times;</button></div>
     <img id="capImg" alt="방금 촬영한 사진">
+    <!-- [28차] 촬영 위치 확인용 지도: 위도·경도 칸의 좌표를 "요기"로 표시(좌표를 고치면 바로 따라 움직임) -->
+    <div id="capMap"><div class="mapmsg" id="capMapMsg">지도 불러오는 중…</div></div>
     <div class="geoinfo" id="capGeoInfo"></div>
     <div id="capEditArea">
-      <div class="field"><label for="capName">명칭 (자동 부여, 수정 가능)</label><input id="capName"></div>
       <div class="field"><label for="capMemo">메모</label><textarea id="capMemo" rows="2" placeholder="현장 상태, 특이사항 등"></textarea></div>
       <div class="row2">
         <div class="field"><label for="capLat">위도</label><input id="capLat" inputmode="decimal"></div>
@@ -166,9 +186,6 @@
       <div class="bar">
         <button class="btn small" id="capRetryGeo">📍 위치 다시 가져오기</button>
         <button class="btn small" id="capRetake">다시 촬영</button>
-      </div>
-      <div class="bar">
-        <button class="btn primary" id="capSave">촬영 완료 (저장)</button>
       </div>
     </div>
     <div id="capResultArea" class="hidden">
@@ -1155,23 +1172,77 @@
 
     captureDraft = { ...draft, _geoFailReason: (geo && !geo.ok && draft.coordSource === "none") ? geo.reason : null };
     capCoordDirty = false;
-    $("#capImg").src = thumb;
+    // [28차] 확인 화면 사진은 작은 썸네일 대신 저장될 사진(리사이즈본) 그대로 보여준다
+    try{ if (window.__capImgUrl) URL.revokeObjectURL(window.__capImgUrl); window.__capImgUrl = URL.createObjectURL(big); $("#capImg").src = window.__capImgUrl; }
+    catch(e){ $("#capImg").src = thumb; }
     $("#capName").value = captureDraft.name;
     $("#capMemo").value = "";
     $("#capPaste").value = "";
     $("#capLat").value = hasCoord(draft) ? draft.lat.toFixed(6) : "";
     $("#capLng").value = hasCoord(draft) ? draft.lng.toFixed(6) : "";
-    $("#capSheetTitle").textContent = "방금 촬영한 사진";
+    $("#capHead").classList.remove("hidden");
+    $("#capResultHead").classList.add("hidden");
     $("#capEditArea").classList.remove("hidden");
     $("#capGeoInfo").classList.remove("hidden");
     $("#capResultArea").classList.add("hidden");
     renderCapGeoInfo();
     openSheet("#captureSheet");
+    updateCapMap(); setTimeout(() => { if (capMap) capMap.invalidateSize(); }, 350);
+  }
+  // ---------- [28차] 촬영 위치 지도("요기") ----------
+  // Leaflet은 처음 지도가 필요할 때만 불러온다(대시보드와 같은 unpkg 1.9.4). 불러오지 못해도 촬영·저장은 그대로 동작.
+  let capMap = null, capMarker = null, leafletLoading = null, capMapTimer = null;
+  function loadLeaflet(){
+    if (window.L && window.L.map) return Promise.resolve(true);
+    if (leafletLoading) return leafletLoading;
+    leafletLoading = new Promise(res => {
+      const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      document.head.appendChild(css);
+      const sc = document.createElement("script"); sc.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+      sc.onload = () => res(!!(window.L && window.L.map));
+      sc.onerror = () => { leafletLoading = null; res(false); };
+      document.head.appendChild(sc);
+      setTimeout(() => res(!!(window.L && window.L.map)), 12000);
+    });
+    return leafletLoading;
+  }
+  const CAP_TILES = [
+    { url: "https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", opt: { subdomains: "abc", maxZoom: 19, attribution: "© OpenStreetMap" } },
+    { url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", opt: { subdomains: "abc", maxZoom: 17, attribution: "© OpenStreetMap, OpenTopoMap" } }
+  ];
+  function addCapTiles(idx){
+    const t = CAP_TILES[idx]; if (!t) return;
+    const layer = L.tileLayer(t.url, t.opt).addTo(capMap);
+    let errs = 0;
+    layer.on("tileerror", () => { if (++errs === 4 && CAP_TILES[idx + 1]){ capMap.removeLayer(layer); addCapTiles(idx + 1); } });
+  }
+  window.__capMarkerLatLng = () => (capMarker ? capMarker.getLatLng() : null); // 확인·테스트용(읽기 전용)
+  function scheduleCapMap(){ clearTimeout(capMapTimer); capMapTimer = setTimeout(updateCapMap, 400); }
+  async function updateCapMap(){
+    const msg = $("#capMapMsg");
+    const lat = parseFloat($("#capLat").value), lng = parseFloat($("#capLng").value);
+    const valid = isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    if (!valid){ msg.textContent = "좌표가 없어 지도에 표시할 수 없습니다 — 위치 다시 가져오기 또는 좌표 입력"; msg.style.display = "flex"; return; }
+    const ok = await loadLeaflet();
+    if (!ok){ msg.textContent = "지도를 불러오지 못했습니다(인터넷 연결 확인) — 좌표는 정상 저장됩니다"; msg.style.display = "flex"; return; }
+    msg.style.display = "none";
+    if (!capMap){
+      capMap = L.map("capMap", { zoomControl: false, attributionControl: true }).setView([lat, lng], 17);
+      capMap.attributionControl.setPrefix(false);
+      addCapTiles(0);
+      capMarker = L.marker([lat, lng], { interactive: false, keyboard: false,
+        icon: L.divIcon({ className: "", iconSize: [0, 0], html: '<div class="yogiDot"></div><div class="yogi">요기</div>' }) }).addTo(capMap);
+    } else {
+      capMarker.setLatLng([lat, lng]);
+      capMap.setView([lat, lng], Math.max(capMap.getZoom(), 15));
+    }
+    setTimeout(() => capMap && capMap.invalidateSize(), 60);
   }
   // [22차] 확인 화면에서 입력 중인 명칭/메모/좌표도 바로바로 draft에 반영 — 입력 도중 앱이 닫혀도
   // 다음 실행 때 그 내용 그대로 복구된다.
   let draftEditTimer = null;
   function persistDraftEdits(){
+    scheduleCapMap(); // [28차] 좌표가 바뀌면 지도 "요기"도 따라 이동
     clearTimeout(draftEditTimer);
     draftEditTimer = setTimeout(async () => {
       if (!captureDraft) return;
@@ -1257,6 +1328,8 @@
       if (needDeviceSave && rec.photoBlob) saveFileToDevice(rec.photoBlob, rec.name + ".jpg");
       if (!o.quiet){
         $("#capSheetTitle").textContent = "저장 완료";
+        $("#capHead").classList.add("hidden");
+        $("#capResultHead").classList.remove("hidden");
         $("#capEditArea").classList.add("hidden");
         $("#capGeoInfo").classList.add("hidden");
         $("#capResultArea").classList.remove("hidden");
@@ -1277,6 +1350,7 @@
   }
   function sourceLabelCap(s){ return s === "live" ? "휴대폰GPS" : s === "exif" ? "사진GPS" : s === "manual" ? "직접입력" : "출처없음"; }
   $("#capResultClose").addEventListener("click", () => { closeSheet("#captureSheet"); resetTagSelection(); });
+  $("#captureCancel2").addEventListener("click", () => { closeSheet("#captureSheet"); resetTagSelection(); });
   $("#capResultNext").addEventListener("click", () => { closeSheet("#captureSheet"); resetTagSelection(); $("#camBtn").click(); });
 
   // ---------- 목록 렌더 ----------
@@ -1357,7 +1431,7 @@
   // [25차] 버전 불일치 감지 — 24차까지 고쳤는데 휴대폰엔 v13이 계속 열렸던 사례(Apps Script의 Client
   // 파일이 예전 내용이거나 "새 버전"으로 재배포하지 않음). 서버(code.gs)가 자기 버전을 주입하므로 비교한다.
   (function checkVersions(){
-    const CLIENT_VERSION = 27;
+    const CLIENT_VERSION = 28;
     const inAppsScript = /googleusercontent\.com$/i.test(location.hostname) || !!window.__SERVER_URL__;
     if (!inAppsScript) return;
     const sv = Number(window.__SERVER_VERSION__ || 0);
